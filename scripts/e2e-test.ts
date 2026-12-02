@@ -145,13 +145,18 @@ async function runOpenSuites(baseUrl: string): Promise<void> {
 
     console.log('\n=== Suite 2: Homepage & Inbound Preview Intake Funnel ===');
 
-    await test('Homepage renders intake form and has no unbuilt custom-domain overpromise', async () => {
+    await test('Homepage renders intake form, OpenGraph tags, dual US/UK pricing, and no custom-domain overpromise', async () => {
       const res = await fetch(`${baseUrl}/`);
       assert.equal(res.status, 200);
       const html = await res.text();
       assert.ok(html.includes('id="request-preview"'));
       assert.ok(html.includes('id="home-inquiry-form"'));
       assert.ok(!html.includes('quotes.yourshop.com'));
+      assert.ok(html.includes('property="og:title"'), 'Homepage must include og:title');
+      assert.ok(html.includes('property="og:image" content="http'), 'Homepage og:image must use absolute URL');
+      assert.ok(html.includes('name="twitter:card" content="summary_large_image"'));
+      assert.ok(html.includes('£39'), 'Homepage must show UK Founding setup price');
+      assert.ok(html.includes('£12/mo'), 'Homepage must show UK Founding monthly price');
     });
 
     await test('POST /api/inquiries rejects invalid payloads with 400', async () => {
@@ -285,6 +290,8 @@ async function runOpenSuites(baseUrl: string): Promise<void> {
         assert.ok(!html.includes('98+ GU'), `${slug} has no fake 98+ GU`);
         assert.ok(!html.includes('0 PPM'), `${slug} has no fake 0 PPM`);
         assert.ok(!html.includes('Horiba'), `${slug} has no fake Horiba telemetry`);
+        assert.ok(html.includes('property="og:title"'), `${slug} includes og:title`);
+        assert.ok(html.includes('property="og:image" content="http'), `${slug} og:image uses absolute URL`);
         assert.ok(html.includes('id="claim-preview"'), `${slug} has claim form`);
         assert.ok(html.includes('id="removal-request-form"'), `${slug} has removal form`);
       }
@@ -783,12 +790,54 @@ async function runOpenSuites(baseUrl: string): Promise<void> {
 
       const liveHtml2 = await (await fetch(`${baseUrl}/p/${liveProspect.slug}`)).text();
       assert.ok(liveHtml2.includes('id="job-proof"'), 'Live page shows job-proof when photos exist');
+      assert.ok(liveHtml2.includes('sm:grid-cols-2') && !liveHtml2.includes('sm:grid-cols-2 lg:grid-cols-3'), '2-photo live gallery uses balanced 2-column grid');
       assert.ok(liveHtml2.includes('Custom Porsche Gloss Reset'));
       assert.ok(liveHtml2.includes('Custom Range Rover Cabin'));
       assert.ok(!liveHtml2.includes('Unfilled Slot Should Be Hidden'), 'Unfilled gallery slot must stay hidden in live mode');
       assert.ok(liveHtml2.includes('Custom Pure Water Tank'));
       assert.ok(liveHtml2.includes('id="modal-live-sms-link"'), 'Dialable phone renders SMS CTA');
       assert.ok(liveHtml2.includes('tel:07700900555'));
+    });
+
+    await test('Zero-review social prospects hide review badges and Studio renders 2-step DM opener', async () => {
+      const zeroRes = await fetch(`${baseUrl}/api/prospects`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Origin: baseUrl },
+        body: JSON.stringify({
+          businessName: `${testRunTag} Social Only Shop`,
+          city: 'Tampa, FL',
+          country: 'US',
+          serviceArea: 'Tampa',
+          instagramHandle: '@socialonlydetail',
+          ratingScore: '4.9',
+          reviewCount: 0,
+          personalizationNote: 'Saw your recent ceramic reels on Instagram',
+        }),
+      });
+      assert.equal(zeroRes.status, 200);
+      const zeroJson = await zeroRes.json();
+      createdProspectIds.push(zeroJson.prospect.id);
+
+      const zeroPageHtml = await (await fetch(`${baseUrl}/p/${zeroJson.prospect.slug}`)).text();
+      assert.ok(!zeroPageHtml.includes('public reviews'), '0-review page must hide public reviews badge');
+      assert.ok(zeroPageHtml.includes('Owner-Operated Care'), '0-review page shows truthful fallback card');
+
+      const updateRevRes = await fetch(`${baseUrl}/api/prospects`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json', Origin: baseUrl },
+        body: JSON.stringify({
+          prospectId: zeroJson.prospect.id,
+          ratingScore: '5.0',
+          reviewCount: 31,
+        }),
+      });
+      assert.equal(updateRevRes.status, 200);
+
+      const updatedPageHtml = await (await fetch(`${baseUrl}/p/${zeroJson.prospect.slug}`)).text();
+      assert.ok(updatedPageHtml.includes('31+ public reviews'), 'Updated reviewCount must render on /p/[slug]');
+
+      const studioHtml = await (await fetch(`${baseUrl}/studio`)).text();
+      assert.ok(studioHtml.includes('copy-opener-btn'), 'Studio renders Step 1 no-link opener button');
     });
 
     await test('Outreach draft PATCH lifecycle and mismatched prospectId 404', async () => {

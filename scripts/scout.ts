@@ -819,7 +819,8 @@ async function discoverCandidates(
         // Treat pure directory link on Maps as no standalone website
       }
 
-      const reviewCount = Number(place.ratingCount ?? place.reviews ?? 0) || 12;
+      const rawReviews = Number(place.ratingCount ?? place.reviews ?? 0);
+      const reviewCount = Number.isFinite(rawReviews) && rawReviews > 0 ? Math.round(rawReviews) : 0;
       if (reviewCount > 180) continue;
 
       const coreKey = extractCoreBrandKey(title, options.city);
@@ -992,7 +993,7 @@ async function discoverCandidates(
       verifiedHandle: bestHandle,
       phoneDisplay: extractedPhone,
       ratingScore: '4.9',
-      reviewCount: 25,
+      reviewCount: 0,
       snippet,
       source: 'organic',
     });
@@ -1265,7 +1266,7 @@ async function inspectCandidateWithCrossCheck(
   }
 
   const numericRating = Number.parseFloat(lead.ratingScore);
-  if (!Number.isNaN(numericRating) && numericRating >= 4.5) {
+  if (lead.reviewCount > 0 && !Number.isNaN(numericRating) && numericRating >= 4.5) {
     score += 10;
     signals.push('High Rating');
   }
@@ -1544,6 +1545,15 @@ function sqlQuote(value: string): string {
   return `'${value.replace(/'/g, "''")}'`;
 }
 
+function isLocalTargetUrl(rawUrl: string): boolean {
+  try {
+    const host = new URL(rawUrl).hostname.toLowerCase();
+    return host === 'localhost' || host === '127.0.0.1' || host === '::1';
+  } catch {
+    return false;
+  }
+}
+
 async function fetchExistingProspectKeys(city: string): Promise<{
   brandKeys: Set<string>;
   phoneKeys: Set<string>;
@@ -1554,11 +1564,11 @@ async function fetchExistingProspectKeys(city: string): Promise<{
     /\/+$/,
     ''
   );
-  const studioKey = process.env.ADMIN_STUDIO_KEY || '';
+  const studioKey = process.env.ADMIN_STUDIO_KEY?.trim() || '';
   try {
     const res = await fetch(`${configuredUrl}/api/prospects`, {
       headers: studioKey ? { 'x-studio-key': studioKey } : undefined,
-      signal: AbortSignal.timeout(3000),
+      signal: AbortSignal.timeout(6000),
     });
     if (!res.ok) return { brandKeys, phoneKeys };
     const data = (await res.json().catch(() => null)) as {
@@ -1574,7 +1584,7 @@ async function fetchExistingProspectKeys(city: string): Promise<{
       }
     }
   } catch {
-    // Dev server offline; proceed without live prospect dedupe
+    // Server offline or unreachable; proceed without live prospect dedupe
   }
   return { brandKeys, phoneKeys };
 }
@@ -1587,7 +1597,40 @@ async function persistCandidates(
     /\/+$/,
     ''
   );
-  const studioKey = process.env.ADMIN_STUDIO_KEY || '';
+  const studioKey = process.env.ADMIN_STUDIO_KEY?.trim() || '';
+  const isRemote = !isLocalTargetUrl(configuredUrl);
+
+  if (isRemote) {
+    if (!studioKey) {
+      throw new Error(
+        `Missing ADMIN_STUDIO_KEY in .env for remote target ${configuredUrl}. Paste your production ADMIN_STUDIO_KEY into .env so scout uploads directly to live Studio instead of local SQLite.`
+      );
+    }
+
+    const response = await fetch(`${configuredUrl}/api/candidates`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'x-studio-key': studioKey,
+      },
+      body: JSON.stringify({ candidates, replaceCity }),
+      signal: AbortSignal.timeout(10000),
+    });
+
+    const data = (await response.json().catch(() => null)) as {
+      ok?: boolean;
+      error?: string;
+    } | null;
+    if (!response.ok || !data?.ok) {
+      throw new Error(
+        `Remote ${configuredUrl}/api/candidates rejected scout upload (HTTP ${response.status}: ${data?.error || 'Check ADMIN_STUDIO_KEY in .env'}).`
+      );
+    }
+
+    console.log(`[Stage 4] Saved ${candidates.length} candidates via ${configuredUrl}/api/candidates`);
+    return 'api';
+  }
+
   const urlsToTry = [configuredUrl];
   if (configuredUrl === 'http://localhost:4321') {
     urlsToTry.push('http://localhost:4322');
@@ -1602,7 +1645,7 @@ async function persistCandidates(
           ...(studioKey ? { 'x-studio-key': studioKey } : {}),
         },
         body: JSON.stringify({ candidates, replaceCity }),
-        signal: AbortSignal.timeout(4000),
+        signal: AbortSignal.timeout(6000),
       });
 
       if (response.ok) {
@@ -1746,6 +1789,18 @@ async function main(): Promise<void> {
 
   if (!serperApiKey) {
     console.error('Missing SERPER_API_KEY in .env or environment.');
+    process.exit(1);
+  }
+
+  const configuredUrl = (process.env.QUOTES_DOCK_URL || 'http://localhost:4321').replace(
+    /\/+$/,
+    ''
+  );
+  const studioKey = process.env.ADMIN_STUDIO_KEY?.trim() || '';
+  if (!isLocalTargetUrl(configuredUrl) && !studioKey) {
+    console.error(
+      `Missing ADMIN_STUDIO_KEY in .env for remote target ${configuredUrl}. Paste your production ADMIN_STUDIO_KEY into .env so scout can upload candidates directly to live Studio.`
+    );
     process.exit(1);
   }
 

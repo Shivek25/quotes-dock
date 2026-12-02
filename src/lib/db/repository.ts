@@ -718,6 +718,8 @@ export async function updateProspectMode(
     rotatePortalToken?: boolean;
     phoneDisplay?: string;
     serviceArea?: string;
+    ratingScore?: string;
+    reviewCount?: number;
     baseSedanPrice?: number;
     photoUrls?: string[];
     galleryItems?: Array<{
@@ -845,6 +847,12 @@ export async function updateProspectMode(
         input.serviceArea !== undefined && input.serviceArea.trim()
           ? input.serviceArea.trim()
           : row.serviceArea,
+      ratingScore:
+        input.ratingScore !== undefined && input.ratingScore.trim()
+          ? input.ratingScore.trim()
+          : row.ratingScore,
+      reviewCount:
+        input.reviewCount !== undefined ? input.reviewCount : row.reviewCount,
       packagesJson: nextPackagesJson,
       galleryJson: nextGalleryJson,
       trustPointsJson: nextTrustPointsJson,

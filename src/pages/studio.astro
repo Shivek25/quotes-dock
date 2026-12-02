@@ -393,14 +393,14 @@ const gmailAppsScriptSnippet = `function doPost(e) {
               </div>
               <div>
                 <label for="reviewCount" class="block text-xs font-semibold uppercase tracking-wider text-slate-200">
-                  Reviews
+                  Reviews (0 = hide)
                 </label>
                 <input
                   id="reviewCount"
                   name="reviewCount"
                   type="number"
-                  min="1"
-                  value="45"
+                  min="0"
+                  value="0"
                   class="mt-1 w-full rounded-xl border border-slate-600/80 bg-[#0C1017] px-2.5 py-2 text-sm text-slate-50"
                 />
               </div>
@@ -679,7 +679,9 @@ const gmailAppsScriptSnippet = `function doPost(e) {
                               {candidate.fitScore}% Fit
                             </span>
                             <span class="text-xs font-semibold text-amber-200">
-                              {candidate.ratingScore} stars ({candidate.reviewCount} reviews)
+                              {candidate.reviewCount > 0
+                                ? `${candidate.ratingScore} stars (${candidate.reviewCount} reviews)`
+                                : 'Social / No Google Reviews'}
                             </span>
                           </div>
 
@@ -946,10 +948,10 @@ const gmailAppsScriptSnippet = `function doPost(e) {
                       </div>
                     </div>
 
-                    {/* Client Details, Pricing & 6 Photos Editor Drawer */}
+                    {/* Client Details, Pricing & Job Photos (Up to 6) Editor Drawer */}
                     <details class="mt-4 rounded-xl border border-slate-800 bg-[#0C1017]/80 p-3.5">
                       <summary class="cursor-pointer select-none text-xs font-bold text-sky-200 hover:text-[#7DD3FC]">
-                        Edit Client Details, Pricing &amp; 6 Job Photos
+                        Edit Client Details, Pricing &amp; Job Photos (Up to 6)
                       </summary>
 
                       <form
@@ -1017,6 +1019,29 @@ const gmailAppsScriptSnippet = `function doPost(e) {
                               class="mt-1 w-full rounded-lg border border-slate-600/80 bg-[#151D2A] px-3 py-1.5 text-xs text-slate-50"
                             />
                           </div>
+                          <div>
+                            <label class="block text-[11px] font-semibold uppercase tracking-wider text-slate-200">
+                              Public Rating
+                            </label>
+                            <input
+                              name="ratingScore"
+                              type="text"
+                              value={prospect.ratingScore}
+                              class="mt-1 w-full rounded-lg border border-slate-600/80 bg-[#151D2A] px-3 py-1.5 text-xs text-slate-50"
+                            />
+                          </div>
+                          <div>
+                            <label class="block text-[11px] font-semibold uppercase tracking-wider text-slate-200">
+                              Reviews (0 = hide badge)
+                            </label>
+                            <input
+                              name="reviewCount"
+                              type="number"
+                              min="0"
+                              value={prospect.reviewCount}
+                              class="mt-1 w-full rounded-lg border border-slate-600/80 bg-[#151D2A] px-3 py-1.5 text-xs text-slate-50"
+                            />
+                          </div>
                           <div class="sm:col-span-2">
                             <label class="block text-[11px] font-semibold uppercase tracking-wider text-slate-200">
                               Instant Alert Webhook URL (Discord / Slack / Make / Zapier - Optional)
@@ -1052,10 +1077,10 @@ const gmailAppsScriptSnippet = `function doPost(e) {
                         <div>
                           <div class="flex flex-wrap items-center justify-between gap-2">
                             <span class="text-[11px] font-semibold uppercase tracking-wider text-slate-200">
-                              6 Job Proof Cards (R2 Photo Upload + Editable Captions)
+                              Job Proof Cards (Up to 6 Photos + Editable Captions)
                             </span>
                             <span class="text-[11px] text-[#CBD5E1]">
-                              Live Mode only displays cards that have a real photo uploaded or linked.
+                              Upload 1 to 6 photos (2 or 3 works great). Live Mode adapts the grid automatically and hides empty slots.
                             </span>
                           </div>
                           <div class="mt-2 grid gap-3 sm:grid-cols-2">
@@ -1068,18 +1093,26 @@ const gmailAppsScriptSnippet = `function doPost(e) {
                                   <span class="font-mono text-[11px] font-bold text-[#7DD3FC]">
                                     SLOT #0{idx + 1}
                                   </span>
-                                  <label class="cursor-pointer rounded-md border border-sky-400/40 bg-sky-400/15 px-2 py-1 text-[11px] font-bold text-[#7DD3FC] hover:bg-sky-400/25">
-                                    <span>Upload Photo</span>
-                                    <input
-                                      type="file"
-                                      name={`r2Upload_${idx}`}
-                                      aria-label={`Upload R2 photo for slot ${idx + 1}`}
-                                      accept="image/jpeg,image/png,image/webp"
-                                      data-upload-prospect={prospect.id}
-                                      data-upload-slot={idx}
-                                      class="r2-upload-input hidden"
-                                    />
-                                  </label>
+                                  <div class="flex items-center gap-1.5">
+                                    <button
+                                      type="button"
+                                      class="clear-slot-btn rounded-md border border-slate-600/80 bg-[#0C1017] px-2 py-1 text-[11px] font-semibold text-slate-300 hover:border-red-400/50 hover:text-red-200"
+                                    >
+                                      Clear
+                                    </button>
+                                    <label class="cursor-pointer rounded-md border border-sky-400/40 bg-sky-400/15 px-2 py-1 text-[11px] font-bold text-[#7DD3FC] hover:bg-sky-400/25">
+                                      <span>Upload Photo</span>
+                                      <input
+                                        type="file"
+                                        name={`r2Upload_${idx}`}
+                                        aria-label={`Upload R2 photo for slot ${idx + 1}`}
+                                        accept="image/jpeg,image/png,image/webp"
+                                        data-upload-prospect={prospect.id}
+                                        data-upload-slot={idx}
+                                        class="r2-upload-input hidden"
+                                      />
+                                    </label>
+                                  </div>
                                 </div>
 
                                 <div class={`slot-thumb-wrap ${slot.imageUrl ? '' : 'hidden'}`}>
@@ -1287,14 +1320,27 @@ const gmailAppsScriptSnippet = `function doPost(e) {
                               </button>
                             </div>
 
-                            <button
-                              type="button"
-                              data-copy-draft={draft.id}
-                              data-slug={prospect.slug}
-                              class="copy-draft-btn rounded-lg border border-slate-600/80 bg-[#151D2A] px-3 py-1.5 text-xs font-bold text-slate-100 transition-colors hover:border-sky-400/50 hover:text-white"
-                            >
-                              Copy Message
-                            </button>
+                            <div class="flex flex-wrap items-center gap-2">
+                              {(draft.channel === 'instagram_dm' || draft.channel === 'facebook_msg') && (
+                                <button
+                                  type="button"
+                                  data-opener-text={`Hey ${prospect.businessName} - ${draft.personalizationNote}. I built a quick 60-second driveway quote preview tailored for your ${prospect.city} jobs so customers can tap vehicle size and send their ${prospect.postalLabel.toLowerCase()} without endless DM tag. Mind if I drop the private test link here?`}
+                                  class="copy-opener-btn rounded-lg border border-cyan-400/40 bg-cyan-400/10 px-3 py-1.5 text-xs font-bold text-[#7DD3FC] transition-colors hover:bg-cyan-400/20"
+                                >
+                                  Copy Step 1 Opener (No Link)
+                                </button>
+                              )}
+                              <button
+                                type="button"
+                                data-copy-draft={draft.id}
+                                data-slug={prospect.slug}
+                                class="copy-draft-btn rounded-lg border border-slate-600/80 bg-[#151D2A] px-3 py-1.5 text-xs font-bold text-slate-100 transition-colors hover:border-sky-400/50 hover:text-white"
+                              >
+                                {draft.channel === 'instagram_dm' || draft.channel === 'facebook_msg'
+                                  ? 'Copy Full Pitch (With Link)'
+                                  : 'Copy Message'}
+                              </button>
+                            </div>
                           </div>
                         </div>
                       ))}
@@ -1430,6 +1476,7 @@ const gmailAppsScriptSnippet = `function doPost(e) {
         okBox.classList.add('hidden');
 
         const fd = new FormData(form);
+        const rawRev = String(fd.get('reviewCount') ?? '').trim();
         const payload = {
           businessName: String(fd.get('businessName') || ''),
           slug: String(fd.get('slug') || ''),
@@ -1439,7 +1486,7 @@ const gmailAppsScriptSnippet = `function doPost(e) {
           phoneDisplay: String(fd.get('phoneDisplay') || ''),
           instagramHandle: String(fd.get('instagramHandle') || ''),
           ratingScore: String(fd.get('ratingScore') || '4.9'),
-          reviewCount: Number(fd.get('reviewCount') || 45),
+          reviewCount: rawRev !== '' ? Number(rawRev) : 0,
           baseSedanPrice: fd.get('baseSedanPrice') ? Number(fd.get('baseSedanPrice')) : undefined,
           personalizationNote: String(fd.get('personalizationNote') || ''),
         };
@@ -1530,7 +1577,7 @@ const gmailAppsScriptSnippet = `function doPost(e) {
             setValue('phoneDisplay', candidate.phoneDisplay || '');
             setValue('instagramHandle', candidate.instagramHandle);
             setValue('ratingScore', candidate.ratingScore || '4.9');
-            setValue('reviewCount', String(candidate.reviewCount || 45));
+            setValue('reviewCount', String(candidate.reviewCount ?? 0));
             setValue('personalizationNote', candidate.personalizationNote);
             setValue('slug', '');
             form.dataset.candidateId = candidate.id;
@@ -1628,6 +1675,24 @@ const gmailAppsScriptSnippet = `function doPost(e) {
           } finally {
             btn.removeAttribute('disabled');
             btn.textContent = originalText;
+          }
+        });
+      });
+
+      document.querySelectorAll('.copy-opener-btn').forEach((btn) => {
+        btn.addEventListener('click', async () => {
+          const text = btn.getAttribute('data-opener-text') || '';
+          if (!text) return;
+          try {
+            await navigator.clipboard.writeText(text);
+            showToast('Copied Step 1 permission opener (no link)');
+            const prev = btn.textContent;
+            btn.textContent = 'Copied Opener!';
+            setTimeout(() => {
+              btn.textContent = prev;
+            }, 1600);
+          } catch {
+            window.prompt('Copy Step 1 opener:', text);
           }
         });
       });
@@ -1836,7 +1901,7 @@ const gmailAppsScriptSnippet = `function doPost(e) {
           const thumbWrap = slotBox?.querySelector('.slot-thumb-wrap');
           const thumbImg = slotBox?.querySelector('.slot-thumb');
 
-          const origText = labelSpan?.textContent || 'Upload R2 Photo';
+          const origText = labelSpan?.textContent || 'Upload Photo';
           if (labelSpan) labelSpan.textContent = 'Uploading...';
           input.disabled = true;
 
@@ -1858,7 +1923,7 @@ const gmailAppsScriptSnippet = `function doPost(e) {
             if (urlInput) urlInput.value = data.url;
             if (thumbImg) thumbImg.setAttribute('src', data.url);
             if (thumbWrap) thumbWrap.classList.remove('hidden');
-            showToast('Uploaded to R2! Click Save Client Changes to publish.');
+            showToast('Photo uploaded! Click Save Client Changes to publish.');
           } catch {
             showToast('Network error uploading photo.', 'error');
           } finally {
@@ -1866,6 +1931,19 @@ const gmailAppsScriptSnippet = `function doPost(e) {
             input.disabled = false;
             input.value = '';
           }
+        });
+      });
+
+      document.querySelectorAll('.clear-slot-btn').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const slotBox = btn.closest('[data-gallery-slot]');
+          const urlInput = slotBox?.querySelector('.slot-url-input');
+          const thumbWrap = slotBox?.querySelector('.slot-thumb-wrap');
+          const thumbImg = slotBox?.querySelector('.slot-thumb');
+          if (urlInput) urlInput.value = '';
+          if (thumbImg) thumbImg.setAttribute('src', '');
+          if (thumbWrap) thumbWrap.classList.add('hidden');
+          showToast('Photo slot cleared. Click Save Client Changes to apply.');
         });
       });
 
@@ -1901,12 +1979,15 @@ const gmailAppsScriptSnippet = `function doPost(e) {
           if (pt.length >= 2) trustPoints.push(pt);
         }
 
+        const rawEditRev = String(fd.get('reviewCount') ?? '').trim();
         const payload = {
           prospectId,
           ownerEmail: String(fd.get('ownerEmail') || '').trim(),
           webhookUrl: String(fd.get('webhookUrl') || '').trim(),
           phoneDisplay: String(fd.get('phoneDisplay') || '').trim(),
           serviceArea: String(fd.get('serviceArea') || '').trim(),
+          ratingScore: String(fd.get('ratingScore') || '').trim() || undefined,
+          reviewCount: rawEditRev !== '' ? Number(rawEditRev) : undefined,
           baseSedanPrice: fd.get('baseSedanPrice')
             ? Number(fd.get('baseSedanPrice'))
             : undefined,

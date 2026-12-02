@@ -87,14 +87,27 @@
   - Updated the `/studio` Apps Script relay snippet (`src/pages/studio.astro`) to use `MailApp.sendEmail({ to, subject, body, htmlBody, name })` with `Session.getEffectiveUser().getEmail()` and structured `try / catch` JSON error reporting, keeping the authorized `MailApp` permission scope intact. Verified live HTML email alert delivery end-to-end in Gmail.
 - **P3 / V13 (committed directly to `main` at `c16934f`, completed & deployed live)**:
   - Upgraded `/owner/[token]` (`src/pages/owner/[token].astro`) to the full Obsidian Hydro Studio visual system (`showScrollLaser={true}` `.studio-backdrop` grid + orbs + desktop cursor glow, floating glassmorphic header bar with 1-tap `Copy Bio Link` and `.btn-hydro-primary`, `.spotlight-card` hover borders, `.input-carbon` quick controls, clean vehicle/condition/timing/add-on spec chips, formatted timestamps, and live animated KPI counter updates + smooth `220ms` archive transitions without tilting operational buttons).
+- **P4 / V14 (`SH_QD_V14`, pre-outreach polish & flexible photo showcase)**:
+  - Updated all homepage, preview, outreach, and Studio copy from fixed 6 photos to **up to 6 real job photos** (2 or 3 works great too), added a 1-click **Clear** slot button in `/studio`, and made the `/p/[slug]` gallery grid adaptive (`1` centered, `2`/`4` in 2 columns, `3`/`5`/`6` in 3 columns).
+  - Added full OpenGraph (`og:title`, `og:description`, `og:image`, `og:site_name`, `og:url`, `canonical`) and Twitter Card tags in `src/layouts/BaseLayout.astro` + `/p/[slug]` using the shop's top real photo (or wet-bay showcase in preview mode).
+  - Eliminated fabricated fallback review counts (`12` / `25`) in `scripts/scout.ts`, allowed `reviewCount = 0` across Zod/API/Studio to cleanly hide review badges for IG-only shops, and added editable Rating + Review Count fields in `/studio`.
+  - Added a 1-click **Copy Step 1 Opener (No Link)** button on IG/FB outreach drafts in `/studio` so initial cold DMs avoid Meta link filters.
+  - Added UK GBP pricing visibility (`£39 + £12/mo` Founding, `£119 + £24/mo` Standard) alongside USD on `/`.
+  - Hardened `scripts/scout.ts` with a fail-fast remote guard (`QUOTES_DOCK_URL=https://quotes-dock.pages.dev` requires `ADMIN_STUDIO_KEY` and never falls back silently to local SQLite).
+
+### Commercial Domain & Monetization Strategy (`$0-Until-Sale-#1` Rule)
+- **Zero Pre-Revenue Spend**: Do NOT buy any domain before winning Paying Client #1. Run initial scouting and 2-step permission outreach on `https://quotes-dock.pages.dev` with OpenGraph preview cards.
+- **No Separate Domains on Base Plan / No Split $50 Fees**: Never buy individual domains for early clients on the `$50 / £39` founding setup, and never split `$50` into two payments. Collect 100% of the `$50` (`£39`) setup upfront with a 24-hour go-live guarantee.
+- **Client #1 Funds the Platform Domain**: Use ~$10.44 from Client #1's `$50` setup fee to buy **one main QuotesDock domain** on Cloudflare Registrar (`quotesdock.com` or similar) + connect Resend Free (`alerts@<domain>`) for all clients.
+- **Optional Pro Upsell Later**: Per-client custom domains can be offered strictly as a paid Pro tier (`$149 setup + $29/mo`) once initial revenue is proven.
 
 ### Current Production State & Next Priorities (Session Handoff)
 - **Live & Verified End-to-End (`https://quotes-dock.pages.dev`)**:
   - Public landing page (`/`), interactive quote pages (`/p/[slug]`), Founder Outreach Studio (`/studio`, locked with `ADMIN_STUDIO_KEY`), private Client Lead Inbox (`/owner/[token]`), and zero-domain Google Apps Script HTML email alerts (`FOUNDER_WEBHOOK_URL` + `WEBHOOK_SECRET`) are all live and tested.
-  - All 32 E2E tests (24 open + 8 locked) and `npm run check` / `npm run build` pass cleanly.
+  - All E2E tests and `npm run check` / `npm run build` pass cleanly.
 - **Suggested Next Steps (When Ready)**:
-  1. **Real Customer Outreach & Validation**: Run `npm run scout` on target US/UK cities, stage top mobile detailers into `/studio`, polish previews, and send ~10 manual DMs/day.
-  2. **Monetization & Custom Domain (When First Clients Convert)**: Connect a dedicated QuotesDock custom domain, add verified Resend sending (`RESEND_API_KEY`, `RESEND_FROM_EMAIL`) so alerts land directly in Primary without self-sent Gmail training, and wire Polar.sh / Lemon Squeezy checkout URLs (`FOUNDING_CHECKOUT_URL`, `STANDARD_CHECKOUT_URL`).
+  1. **Paste Production `ADMIN_STUDIO_KEY` into Local `.env` & Run Real Outreach**: Run `npm run scout -- --city "<Target City>" --country US|UK`, verify candidates in `https://quotes-dock.pages.dev/studio`, and send ~10 manual Step-1 permission DMs/day.
+  2. **Monetization & Main Custom Domain (Funded by Client #1)**: After Client #1 pays `$50` (`£39`) upfront, buy 1 main QuotesDock domain via Cloudflare Registrar, verify it in Resend Free (`RESEND_API_KEY`, `RESEND_FROM_EMAIL`), and wire Polar.sh / Lemon Squeezy checkout URLs (`FOUNDING_CHECKOUT_URL`, `STANDARD_CHECKOUT_URL`).
   3. **Optional R2 Media Upgrade**: Enable Cloudflare R2 in Cloudflare Dashboard, create `quotes-dock-media`, and re-enable `r2_buckets` in `wrangler.jsonc` to lift photo uploads from 750 KB (D1 fallback) to 5 MB (R2).
 
 ---

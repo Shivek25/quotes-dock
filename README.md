@@ -10,9 +10,9 @@ Preview-First 60-Second Quote & Job-Proof Page platform built for **US and UK Mo
 ## Core Features (Live in Production)
 
 1. **Public Marketing & Interactive Simulator (`/`)**:
-   - Obsidian Hydro Studio dark UI with full-viewport backdrop lighting, scroll-progress laser, playable Hero 60-Second Quote Micro-Simulator, founding vs. standard pricing, and `#request-preview` inbound intake form.
+   - Obsidian Hydro Studio dark UI with full-viewport backdrop lighting, scroll-progress laser, playable Hero 60-Second Quote Micro-Simulator, dual US (`$`) and UK (`£`) founding vs. standard pricing, OpenGraph link cards, and `#request-preview` inbound intake form.
 2. **Dynamic Mobile Quote & Proof Pages (`/p/[slug]`)**:
-   - Mobile-first 1-page storefront tailored per detailing business (US `$` / Zip Code and UK `£` / Postcode).
+   - Mobile-first 1-page storefront tailored per detailing business (US `$` / Zip Code and UK `£` / Postcode), adaptive job-proof photo grid (1 to 6 real photos), and truthful review display (`0` hides unverified review badges).
    - Interactive **60-Second Driveway Quote Calculator** (Vehicle Size, Detailing Package, Condition, Add-ons) with server-validated pricing math and rolling price counters.
    - **3-Mode Confirmation Modal**: clean white-labeled customer confirmation in `live` mode, shop-owner software demo modal on public sandboxes, and personalized activation + `#claim-preview` flow on custom outreach previews.
    - **Pre-Seeded Demos**:
@@ -23,7 +23,7 @@ Preview-First 60-Second Quote & Job-Proof Page platform built for **US and UK Mo
    - Zero-password, strictly tenant-isolated mobile inbox (`noindex, nofollow`, rotatable token) built for each paying detailer.
    - Includes 1-tap `Copy Bio Link`, `Text Customer` (pre-filled SMS), `Call`, live animated KPI counters (`New Leads`, `Booked Jobs`, `Total Quotes`), smooth archive transitions, and instant self-service controls for slot availability, base full-detail pricing, and public phone number.
 4. **Founder Outreach Studio (`/studio`)**:
-   - HMAC-SHA256 cookie auth (`ADMIN_STUDIO_KEY`), inbound claims inbox, scouted candidate staging queue, 60-second prospect creator, full client/pricing/6-photo editor (`/api/media/upload`), Owner Inbox copy/rotate controls, and human-in-the-loop outreach approval queue.
+   - HMAC-SHA256 cookie auth (`ADMIN_STUDIO_KEY`), inbound claims inbox, scouted candidate staging queue, 60-second prospect creator, full client/pricing/rating/up-to-6-photo editor (`/api/media/upload` + Clear slot), Owner Inbox copy/rotate controls, and human-in-the-loop 2-step permission opener + full-pitch outreach queue.
 5. **Instant Zero-Domain Alerts & Lead Scout CLI**:
    - SSRF-safe instant webhook & Google Apps Script HTML email relay (`FOUNDER_WEBHOOK_URL` + `WEBHOOK_SECRET`), optional Resend email support (`RESEND_API_KEY` + verified `RESEND_FROM_EMAIL`), and local CLI discovery via `npm run scout`.
 

@@ -49,7 +49,7 @@ export const newProspectSchema = z.object({
   phoneDisplay: z.string().trim().max(30).optional().default(''),
   instagramHandle: z.string().trim().min(2, 'Instagram or Facebook handle is required').max(160),
   ratingScore: z.string().trim().min(1).max(10).default('4.9'),
-  reviewCount: z.coerce.number().int().min(1).max(10000).default(45),
+  reviewCount: z.coerce.number().int().min(0).max(10000).default(0),
   personalizationNote: z
     .string()
     .trim()
@@ -162,6 +162,8 @@ export const updateProspectModeSchema = z.object({
   rotatePortalToken: z.boolean().optional(),
   phoneDisplay: z.string().trim().max(30).optional(),
   serviceArea: z.string().trim().min(3, 'Service area is too short').max(160).optional(),
+  ratingScore: z.string().trim().min(1).max(10).optional(),
+  reviewCount: z.coerce.number().int().min(0).max(10000).optional(),
   baseSedanPrice: z.preprocess(
     (val) => (val === '' || val === null || val === undefined ? undefined : val),
     z.coerce.number().int().min(45).max(1000).optional()

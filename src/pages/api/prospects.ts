@@ -126,6 +126,8 @@ export const PATCH: APIRoute = async ({ request, cookies, locals }) => {
       rotatePortalToken: parsed.data.rotatePortalToken,
       phoneDisplay: parsed.data.phoneDisplay,
       serviceArea: parsed.data.serviceArea,
+      ratingScore: parsed.data.ratingScore,
+      reviewCount: parsed.data.reviewCount,
       baseSedanPrice: parsed.data.baseSedanPrice,
       photoUrls: parsed.data.photoUrls,
       galleryItems: parsed.data.galleryItems,

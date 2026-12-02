@@ -7,6 +7,8 @@ interface Props {
   bodyClass?: string;
   noindex?: boolean;
   showScrollLaser?: boolean;
+  ogImage?: string;
+  ogSiteName?: string;
 }
 
 const {
@@ -15,7 +17,15 @@ const {
   bodyClass = 'bg-[#090C12] text-[#F1F5F9]',
   noindex = false,
   showScrollLaser = false,
+  ogImage = '/images/hero-wetbay.jpg',
+  ogSiteName = 'QuotesDock',
 } = Astro.props;
+
+const canonicalUrl = new URL(Astro.url.pathname, Astro.url.origin).toString();
+const rawOgImage = (ogImage || '/images/hero-wetbay.jpg').trim();
+const resolvedOgImage = /^https?:\/\//i.test(rawOgImage)
+  ? rawOgImage
+  : new URL(rawOgImage.startsWith('/') ? rawOgImage : `/${rawOgImage}`, Astro.url.origin).toString();
 ---
 
 <!doctype html>
@@ -26,7 +36,21 @@ const {
     <title>{title}</title>
     <meta name="description" content={description} />
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
-    {noindex && <meta name="robots" content="noindex, nofollow" />}
+    {noindex ? (
+      <meta name="robots" content="noindex, nofollow" />
+    ) : (
+      <link rel="canonical" href={canonicalUrl} />
+    )}
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content={ogSiteName} />
+    <meta property="og:title" content={title} />
+    <meta property="og:description" content={description} />
+    <meta property="og:url" content={canonicalUrl} />
+    <meta property="og:image" content={resolvedOgImage} />
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:title" content={title} />
+    <meta name="twitter:description" content={description} />
+    <meta name="twitter:image" content={resolvedOgImage} />
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link

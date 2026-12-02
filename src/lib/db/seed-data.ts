@@ -260,7 +260,7 @@ export function buildOutreachDrafts(params: {
       messageBody:
         `Hey ${params.businessName} team - ${params.personalizationNote}. ` +
         `I put together a quick mobile quote page preview for your ${params.city} jobs so customers can pick their vehicle size, see an estimate range, and send you a job request in 60 seconds: ${previewPath}\n\n` +
-        `Try submitting a test quote on it to see the instant notification summary. Zero obligation - if you like it, I can swap in 6 of your real job photos and make it live this week for a ${setupLabel}.`,
+        `Try submitting a test quote on it to see the instant notification summary. Zero obligation - if you like it, I can swap in up to 6 of your real job photos and make it live this week for a ${setupLabel}.`,
     },
     {
       id: `${params.prospectId}-fb`,
