@@ -70,3 +70,7 @@ npx wrangler pages deploy dist --project-name=quotes-dock --branch=main
 ```
 
 Production secrets (`ADMIN_STUDIO_KEY`, `IP_HASH_SALT`, `FOUNDER_WEBHOOK_URL`, `WEBHOOK_SECRET`) are managed via `npx wrangler pages secret put <NAME> --project-name=quotes-dock`.
+
+### Automatic Deploy on Push to `main` (GitHub Actions)
+
+`.github/workflows/deploy.yml` automatically runs `npm run check`, `npm run build`, and deploys `dist/` to Cloudflare Pages (`--project-name=quotes-dock --branch=main`) on every push to `main` (or manual workflow dispatch) once `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID` are set in GitHub repository secrets.

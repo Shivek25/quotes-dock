@@ -104,6 +104,7 @@
 | Path | Purpose |
 | :--- | :--- |
 | `astro.config.mjs` | Astro SSR + `@astrojs/cloudflare` + Tailwind v4 + memory session config |
+| `.github/workflows/deploy.yml` | GitHub Actions CI/CD: runs `npm run check`, `npm run build`, and auto-deploys `main` to Cloudflare Pages (`quotes-dock`) |
 | `wrangler.jsonc` | Cloudflare D1 (`DB`) binding (and commented future R2 `MEDIA_BUCKET` upgrade) |
 | `src/middleware.ts` | Global security headers + Content-Security-Policy |
 | `src/layouts/BaseLayout.astro` | Shared dark shell, `.studio-backdrop`, `#studio-cursor-glow`, `.scroll-laser`, `.reveal-up` & pointer physics |
@@ -136,6 +137,7 @@
 ## 4. Production Environment & Future Upgrades
 
 - **Live Production URL**: `https://quotes-dock.pages.dev` (Cloudflare Pages project `quotes-dock`)
+- **CI/CD Auto-Deploy**: `.github/workflows/deploy.yml` auto-deploys pushes to `main` via `cloudflare/wrangler-action@v3` (requires GitHub repo secrets `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID`)
 - **Production D1 Database**: `quotes-dock-db` (`842889a2-8f3e-4ded-b6a0-586cc215bcf1`, region APAC, migrations `0000` through `0003` applied)
 - **Active Production Secrets (Live on `quotes-dock`)**:
   - `ADMIN_STUDIO_KEY` (locks `/studio` and Studio API routes via HMAC-SHA256 cookie)
