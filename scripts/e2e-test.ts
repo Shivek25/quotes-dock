@@ -586,7 +586,7 @@ async function runOpenSuites(baseUrl: string): Promise<void> {
 
     console.log('\n=== Suite 6: Studio Full Lifecycle, Live-Mode Guard & Cascade Delete ===');
 
-    await test('Candidate staging batch upsert, list, and dismiss', async () => {
+    await test('Candidate staging batch upsert, empty phone-only handle support, list, and dismiss', async () => {
       const postRes = await fetch(`${baseUrl}/api/candidates`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', Origin: baseUrl },
@@ -607,23 +607,45 @@ async function runOpenSuites(baseUrl: string): Promise<void> {
               hasInstantQuote: false,
               personalizationNote: 'Saw strong local reviews with no quote website',
             },
+            {
+              businessName: `${testRunTag} Phone Only Shop`,
+              city: `${testRunTag}City, US`,
+              country: 'US',
+              serviceArea: 'Downtown',
+              phoneDisplay: '(813) 555-0199',
+              instagramHandle: '',
+              websiteUrl: '',
+              ratingScore: '4.8',
+              reviewCount: 15,
+              fitScore: 80,
+              fitSignals: ['No Website on Google', 'Phone / Maps Only (No IG Found)'],
+              hasInstantQuote: false,
+              personalizationNote: 'Saw local detailing listing with phone-only enquiries and no website',
+            },
           ],
         }),
       });
       assert.equal(postRes.status, 200);
       const postJson = await postRes.json();
       const cand = postJson.candidates.find((c: { businessName: string }) =>
-        c.businessName.includes(testRunTag)
+        c.businessName.includes(`${testRunTag} Scouted Shop`)
+      );
+      const phoneCand = postJson.candidates.find((c: { businessName: string }) =>
+        c.businessName.includes(`${testRunTag} Phone Only Shop`)
       );
       assert.ok(cand, 'Upserted candidate must appear in list');
-      createdCandidateIds.push(cand.id);
+      assert.ok(phoneCand, 'Phone-only candidate with empty instagramHandle must appear in list');
+      assert.equal(phoneCand.instagramHandle, '', 'Empty instagramHandle must stay empty (no synthetic handle)');
+      createdCandidateIds.push(cand.id, phoneCand.id);
 
-      const dismissRes = await fetch(`${baseUrl}/api/candidates`, {
-        method: 'PATCH',
-        headers: { 'Content-Type': 'application/json', Origin: baseUrl },
-        body: JSON.stringify({ id: cand.id, status: 'dismissed' }),
-      });
-      assert.equal(dismissRes.status, 200);
+      for (const cid of [cand.id, phoneCand.id]) {
+        const dismissRes = await fetch(`${baseUrl}/api/candidates`, {
+          method: 'PATCH',
+          headers: { 'Content-Type': 'application/json', Origin: baseUrl },
+          body: JSON.stringify({ id: cid, status: 'dismissed' }),
+        });
+        assert.equal(dismissRes.status, 200);
+      }
     });
 
     await test('Prospect creation deduplicates city in slug, handles duplicates, and formats UK currency', async () => {

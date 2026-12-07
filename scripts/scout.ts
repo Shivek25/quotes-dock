@@ -11,6 +11,7 @@ interface CliOptions {
   country: CountryCode;
   limit: number;
   replaceCity: boolean;
+  dryRun: boolean;
 }
 
 interface SerperPlace {
@@ -157,6 +158,65 @@ const DIRECTORY_DOMAINS = [
   'yably.',
   'tupalo.',
   'wheree.com',
+  'alignable.com',
+  'porch.com',
+  'homeadvisor.com',
+  'expertise.com',
+  'superpages.com',
+  'merchantcircle.com',
+  'dexknows.com',
+  'citysearch.com',
+  'bizapedia.com',
+  'opencorporates.com',
+  'dnb.com',
+  'sunbiz.org',
+  'carfax.com',
+  'repairpal.com',
+  'zoominfo.com',
+  'nextdoor.com',
+  'finddetailer.',
+  'detailmarque.',
+  'detailingnearme.',
+  'autodetailingnearme.',
+  'cardetailingnearme.',
+  'localdetailers.',
+  'blob.core.windows.net',
+  'phonelookup',
+  'reversephone',
+  'whitepages.',
+  'truepeoplesearch.',
+  'fastpeoplesearch.',
+  'spokeo.',
+  'beenverified.',
+  'numlookup.',
+  'usphonebook.',
+  'thatsthem.',
+  'mylife.',
+  'instantcheckmate.',
+  'radaris.',
+  'intelius.',
+  'peekyou.',
+  'cyberbackgroundchecks.',
+  'searchpeoplefree.',
+  '411.com',
+  'anywho.com',
+  'whocallsme.',
+  '800notes.',
+  'tellows.',
+  'spamcalls.',
+  'phonevalidator.',
+];
+
+const PARKED_DOMAIN_HOSTS = [
+  'hugedomains.com',
+  'sedo.com',
+  'sedoparking.com',
+  'dan.com',
+  'afternic.com',
+  'bodis.com',
+  'parkingcrew.net',
+  'domainmarket.com',
+  'sav.com',
 ];
 
 const SOCIAL_BIO_DOMAINS = [
@@ -346,6 +406,7 @@ function parseCliArgs(argv: string[]): CliOptions {
   let explicitCountry: string | undefined;
   let limit = 5;
   let replaceCity = false;
+  let dryRun = false;
 
   for (let i = 0; i < argv.length; i += 1) {
     const arg = argv[i];
@@ -368,6 +429,8 @@ function parseCliArgs(argv: string[]): CliOptions {
       if (!Number.isNaN(parsed)) limit = parsed;
     } else if (arg === '--replace-city') {
       replaceCity = true;
+    } else if (arg === '--dry-run') {
+      dryRun = true;
     } else if (!arg.startsWith('--') && !city) {
       city = arg.trim();
     }
@@ -375,7 +438,7 @@ function parseCliArgs(argv: string[]): CliOptions {
 
   if (!city) {
     console.error(
-      'Usage: npm run scout -- --city "Austin, TX" [--country US|UK] [--limit 5] [--replace-city]'
+      'Usage: npm run scout -- --city "Austin, TX" [--country US|UK] [--limit 5] [--replace-city] [--dry-run]'
     );
     process.exit(1);
   }
@@ -385,6 +448,7 @@ function parseCliArgs(argv: string[]): CliOptions {
     country: detectCountry(city, explicitCountry),
     limit: Math.max(1, Math.min(10, Math.round(limit))),
     replaceCity,
+    dryRun,
   };
 }
 
@@ -430,6 +494,8 @@ function isDirectoryUrl(url: string): boolean {
     const host = parsed.hostname.toLowerCase();
     const pathname = parsed.pathname.toLowerCase();
     if (host.includes('directory')) return true;
+    if (host.includes('fieldd.co') && pathname.includes('/score/')) return true;
+    if (PARKED_DOMAIN_HOSTS.some((d) => host.includes(d))) return true;
     return (
       pathname.includes('/listing/') ||
       pathname.includes('/listings/') ||
@@ -439,7 +505,9 @@ function isDirectoryUrl(url: string): boolean {
       pathname.includes('/place/') ||
       pathname.includes('/company/') ||
       pathname.includes('/profile/') ||
-      pathname.includes('/carwash/')
+      pathname.includes('/carwash/') ||
+      pathname.includes('/detailer/') ||
+      pathname.includes('/detailers/')
     );
   } catch {
     return false;
@@ -475,6 +543,87 @@ function normalizeUrlHref(url: string): string {
   return `https://${trimmed}`;
 }
 
+function isGoogleRedirectUrl(url: string): boolean {
+  try {
+    const parsed = new URL(url.trim());
+    const host = parsed.hostname.toLowerCase();
+    const pathLower = parsed.pathname.toLowerCase();
+    return (
+      (host === 'google.com' || host.endsWith('.google.com')) &&
+      (pathLower === '/goto' || pathLower === '/url')
+    );
+  } catch {
+    return false;
+  }
+}
+
+async function resolveGoogleRedirectUrl(
+  rawUrl: string
+): Promise<{ resolvedUrl: string; wasGoogleRedirect: boolean; resolved: boolean }> {
+  const trimmed = rawUrl.trim();
+  if (!trimmed || !isGoogleRedirectUrl(trimmed)) {
+    return { resolvedUrl: trimmed, wasGoogleRedirect: false, resolved: true };
+  }
+
+  try {
+    const parsed = new URL(trimmed);
+    const directParam = parsed.searchParams.get('q') || parsed.searchParams.get('url') || '';
+    if (/^https?:\/\//i.test(directParam.trim())) {
+      return {
+        resolvedUrl: directParam.trim(),
+        wasGoogleRedirect: true,
+        resolved: true,
+      };
+    }
+
+    const res = await fetch(trimmed, {
+      method: 'GET',
+      redirect: 'manual',
+      signal: AbortSignal.timeout(7000),
+    });
+
+    const location = res.headers.get('location')?.trim() || '';
+    if (location) {
+      const target = new URL(location, trimmed).toString();
+      if (!isGoogleRedirectUrl(target)) {
+        return {
+          resolvedUrl: target,
+          wasGoogleRedirect: true,
+          resolved: true,
+        };
+      }
+    }
+  } catch {
+    // Fail closed below so unresolved GBP redirects are never treated as "no website"
+  }
+
+  return {
+    resolvedUrl: trimmed,
+    wasGoogleRedirect: true,
+    resolved: false,
+  };
+}
+
+function buildPhoneSearchQuery(phoneDisplay: string, country: CountryCode): string {
+  const digits = phoneDisplay.replace(/\D/g, '');
+  if (digits.length < 7) return '';
+  if (country === 'US') {
+    const ten = digits.length >= 10 ? digits.slice(-10) : '';
+    if (ten.length === 10) {
+      const a = ten.slice(0, 3);
+      const b = ten.slice(3, 6);
+      const c = ten.slice(6, 10);
+      return `"(${a}) ${b}-${c}" OR "${a}-${b}-${c}"`;
+    }
+  }
+  const clean = phoneDisplay.trim();
+  const compact = digits.slice(-10);
+  if (clean && compact && clean.replace(/\s+/g, '') !== compact) {
+    return `"${clean}" OR "${compact}"`;
+  }
+  return clean ? `"${clean}"` : '';
+}
+
 async function checkWebsiteAlive(
   url: string
 ): Promise<{ alive: boolean; html: string; finalUrl: string }> {
@@ -494,16 +643,20 @@ async function checkWebsiteAlive(
       },
     });
 
+    const finalUrl = res.url || targetUrl;
+    if (
+      isSocialOrLinktreeUrl(finalUrl) ||
+      isDirectoryUrl(finalUrl) ||
+      PARKED_DOMAIN_HOSTS.some((d) => finalUrl.toLowerCase().includes(d))
+    ) {
+      return { alive: false, html: '', finalUrl };
+    }
+
     if (res.status === 401 || res.status === 403 || res.status === 429) {
-      return { alive: true, html: '', finalUrl: res.url || targetUrl };
+      return { alive: true, html: '', finalUrl };
     }
 
     if (!res.ok) {
-      return { alive: false, html: '', finalUrl: res.url || targetUrl };
-    }
-
-    const finalUrl = res.url || targetUrl;
-    if (isSocialOrLinktreeUrl(finalUrl) || isDirectoryUrl(finalUrl)) {
       return { alive: false, html: '', finalUrl };
     }
 
@@ -606,14 +759,6 @@ function extractInlineHandleFromTitle(title: string): string | null {
   return null;
 }
 
-function cleanBusinessSlugHandle(businessName: string): string {
-  const slug = businessName
-    .toLowerCase()
-    .replace(/[^a-z0-9]+/g, '')
-    .slice(0, 26);
-  return `@${slug || 'detailer'}`;
-}
-
 function cleanOrgBusinessName(rawTitle: string): string {
   const withoutSite = rawTitle
     .split('|')[0]
@@ -623,6 +768,7 @@ function cleanOrgBusinessName(rawTitle: string): string {
     .replace(/Instagram photos and videos/gi, '')
     .replace(/on Instagram/gi, '')
     .replace(/Facebook/gi, '')
+    .replace(/\s*\.{2,}$/g, '')
     .trim();
   return stripEmDashes(withoutSite).slice(0, 90);
 }
@@ -781,40 +927,101 @@ async function discoverCandidates(
   const brokenUrlCache = new Map<string, boolean>();
 
   async function processPlacesBatch(placesList: SerperPlace[]): Promise<void> {
-    // Check custom websites on Maps places concurrently
-    const checks = await Promise.all(
-      placesList.map(async (place) => {
-        const rawWebsite = (place.website || '').trim();
-        if (!rawWebsite || !isCustomWebsiteUrl(rawWebsite)) {
-          return { place, alive: false, checkedCustom: false };
-        }
-        const status = await checkWebsiteAlive(rawWebsite);
-        return { place, alive: status.alive, checkedCustom: true };
-      })
-    );
+    // Pace Google Maps /goto redirect unwrapping (concurrency=3) so Google never burst-throttles
+    const checks: Array<{
+      place: SerperPlace;
+      resolvedWebsite: string;
+      alive: boolean;
+      checkedCustom: boolean;
+      unresolvedGoogleRedirect: boolean;
+    }> = [];
+
+    const REDIRECT_BATCH = 3;
+    for (let i = 0; i < placesList.length; i += REDIRECT_BATCH) {
+      const slice = placesList.slice(i, i + REDIRECT_BATCH);
+      const batchResults = await Promise.all(
+        slice.map(async (place) => {
+          const rawWebsite = (place.website || '').trim();
+          if (!rawWebsite) {
+            return {
+              place,
+              resolvedWebsite: '',
+              alive: false,
+              checkedCustom: false,
+              unresolvedGoogleRedirect: false,
+            };
+          }
+
+          const unwrapped = await resolveGoogleRedirectUrl(rawWebsite);
+          if (unwrapped.wasGoogleRedirect && !unwrapped.resolved) {
+            return {
+              place,
+              resolvedWebsite: rawWebsite,
+              alive: false,
+              checkedCustom: false,
+              unresolvedGoogleRedirect: true,
+            };
+          }
+
+          const website = unwrapped.resolvedUrl;
+          if (!website || !isCustomWebsiteUrl(website)) {
+            return {
+              place,
+              resolvedWebsite: website,
+              alive: false,
+              checkedCustom: false,
+              unresolvedGoogleRedirect: false,
+            };
+          }
+
+          const status = await checkWebsiteAlive(website);
+          return {
+            place,
+            resolvedWebsite: status.finalUrl || website,
+            alive: status.alive,
+            checkedCustom: true,
+            unresolvedGoogleRedirect: false,
+          };
+        })
+      );
+      checks.push(...batchResults);
+      if (i + REDIRECT_BATCH < placesList.length) {
+        await new Promise((resolve) => setTimeout(resolve, 140));
+      }
+    }
 
     // Pass 1: record all Maps businesses that already own active custom websites
-    for (const { place, alive, checkedCustom } of checks) {
-      if (!checkedCustom || !alive) continue;
+    for (const { place, resolvedWebsite, alive, checkedCustom, unresolvedGoogleRedirect } of checks) {
       const title = stripEmDashes(place.title || '');
-      const website = (place.website || '').trim();
       if (!title) continue;
+
+      if (unresolvedGoogleRedirect) {
+        const coreKey = extractCoreBrandKey(title, options.city);
+        const phoneKey = normalizePhoneKey(place.phoneNumber || '');
+        if (coreKey) knownWebsiteBrandKeys.set(coreKey, resolvedWebsite);
+        if (phoneKey) knownWebsitePhones.set(phoneKey, resolvedWebsite);
+        console.log(`  [-] Skipping ${title}: unresolved Google Maps website redirect (fail closed)`);
+        continue;
+      }
+
+      if (!checkedCustom || !alive) continue;
 
       const coreKey = extractCoreBrandKey(title, options.city);
       const phoneKey = normalizePhoneKey(place.phoneNumber || '');
-      if (coreKey) knownWebsiteBrandKeys.set(coreKey, website);
-      if (phoneKey) knownWebsitePhones.set(phoneKey, website);
-      console.log(`  [-] Skipping ${title}: already has active website (${website})`);
+      if (coreKey) knownWebsiteBrandKeys.set(coreKey, resolvedWebsite);
+      if (phoneKey) knownWebsitePhones.set(phoneKey, resolvedWebsite);
+      console.log(`  [-] Skipping ${title}: already has active website (${resolvedWebsite})`);
     }
 
     // Pass 2: admit only Maps places with no website, social/Linktree URL, or dead domain
-    for (const { place, alive, checkedCustom } of checks) {
+    for (const { place, resolvedWebsite, alive, checkedCustom, unresolvedGoogleRedirect } of checks) {
+      if (unresolvedGoogleRedirect) continue;
       if (checkedCustom && alive) continue;
 
       const title = stripEmDashes(place.title || '');
       if (!title || title.length < 3) continue;
 
-      const website = (place.website || '').trim();
+      const website = resolvedWebsite;
       if (website && isDirectoryUrl(website)) {
         // Treat pure directory link on Maps as no standalone website
       }
@@ -847,6 +1054,8 @@ async function discoverCandidates(
       } else if (checkedCustom && !alive) {
         websiteStatus = 'broken';
         brokenUrlCache.set(website, true);
+      } else if (website && isGoogleRedirectUrl(website)) {
+        continue;
       }
 
       const dedupeKey = coreKey || normalizeNameKey(title);
@@ -874,20 +1083,37 @@ async function discoverCandidates(
 
   await processPlacesBatch(allPlaces);
 
-  // If fewer than limit + 4 candidates from Maps, broaden /places query once before social merge
+  // If fewer than limit + 4 candidates from Maps Pages 1-2, check Page 3 + broader detailing query Pages 1-2
   if (leadsByKey.size < options.limit + 4) {
     const broadQuery =
       options.country === 'UK'
         ? `car detailing valeting near ${options.city}`
         : `car detailing near ${options.city}`;
-    const extraPlaces = await fetchSerperJson<{ places?: SerperPlace[] }>(
-      'places',
-      serperApiKey,
-      { q: broadQuery, gl, page: 1 }
-    ).catch(() => ({ places: [] as SerperPlace[] }));
+    const [placesP3, broadP1, broadP2] = await Promise.all([
+      fetchSerperJson<{ places?: SerperPlace[] }>('places', serperApiKey, {
+        q: placesQuery,
+        gl,
+        page: 3,
+      }).catch(() => ({ places: [] as SerperPlace[] })),
+      fetchSerperJson<{ places?: SerperPlace[] }>('places', serperApiKey, {
+        q: broadQuery,
+        gl,
+        page: 1,
+      }).catch(() => ({ places: [] as SerperPlace[] })),
+      fetchSerperJson<{ places?: SerperPlace[] }>('places', serperApiKey, {
+        q: broadQuery,
+        gl,
+        page: 2,
+      }).catch(() => ({ places: [] as SerperPlace[] })),
+    ]);
 
-    if (extraPlaces.places && extraPlaces.places.length > 0) {
-      await processPlacesBatch(extraPlaces.places);
+    const extraBatch = [
+      ...(placesP3.places ?? []),
+      ...(broadP1.places ?? []),
+      ...(broadP2.places ?? []),
+    ];
+    if (extraBatch.length > 0) {
+      await processPlacesBatch(extraBatch);
     }
   }
 
@@ -1013,7 +1239,7 @@ async function discoverCandidates(
   });
 
   return {
-    leads: sortedLeads.slice(0, 14),
+    leads: sortedLeads.slice(0, 20),
     knownWebsiteBrandKeys,
     knownWebsitePhones,
   };
@@ -1027,6 +1253,7 @@ function buildDeterministicNote(params: {
   websiteStatus: WebsiteStatus;
   instagramHandle: string;
   hasPhone: boolean;
+  reviewCount: number;
 }): string {
   const cityShort = params.city.split(',')[0]?.trim() || params.city;
   const serviceText =
@@ -1035,16 +1262,19 @@ function buildDeterministicNote(params: {
       : params.country === 'UK'
         ? 'mobile valeting'
         : 'mobile detailing';
+  const handleSuffix = params.instagramHandle ? ` (${params.instagramHandle})` : '';
 
   let note: string;
   if (params.websiteStatus === 'broken') {
     note = `Saw ${params.businessName} serving ${cityShort} for ${serviceText} with an offline website domain, so we built a working 60-second quote page`;
   } else if (params.websiteStatus === 'linktree') {
-    note = `Saw ${params.businessName} (${params.instagramHandle}) offering ${serviceText} in ${cityShort} with a Linktree bio only and no vehicle quote calculator`;
+    note = `Saw ${params.businessName}${handleSuffix} offering ${serviceText} in ${cityShort} with a Linktree bio only and no vehicle quote calculator`;
   } else if (params.websiteStatus === 'social') {
-    note = `Saw ${params.businessName} (${params.instagramHandle}) taking ${serviceText} enquiries via social DMs in ${cityShort} with no instant quote website`;
+    note = `Saw ${params.businessName}${handleSuffix} taking ${serviceText} enquiries via social DMs in ${cityShort} with no instant quote website`;
+  } else if (params.reviewCount > 0) {
+    note = `Noticed ${params.businessName} has ${params.reviewCount} local reviews for ${serviceText} in ${cityShort} with ${params.hasPhone ? 'phone-only' : 'manual'} enquiries and no website`;
   } else {
-    note = `Noticed ${params.businessName} has strong local reviews for ${serviceText} in ${cityShort} with ${params.hasPhone ? 'phone-only' : 'manual'} enquiries and no website`;
+    note = `Saw ${params.businessName} offering ${serviceText} in ${cityShort} with ${params.hasPhone ? 'phone-only' : 'manual'} enquiries and no instant quote website`;
   }
 
   return stripEmDashes(note).slice(0, 220);
@@ -1130,24 +1360,57 @@ async function inspectCandidateWithCrossCheck(
   const cityShort = (options.city.split(',')[0] || options.city).trim();
   const cleanBizQuery = lead.businessName.replace(/[^\w\s.'-]/g, ' ').replace(/\s+/g, ' ').trim();
   const crossCheckQuery = `${cleanBizQuery} ${cityShort}`;
+  const phoneSearchQuery = lead.phoneDisplay
+    ? buildPhoneSearchQuery(lead.phoneDisplay, options.country)
+    : '';
   const gl = options.country === 'UK' ? 'gb' : 'us';
 
-  const crossCheckData = await fetchSerperJson<{ organic?: SerperOrganic[] }>(
-    'search',
-    serperApiKey,
-    { q: crossCheckQuery, gl, num: 6 }
-  ).catch(() => ({ organic: [] as SerperOrganic[] }));
+  const [crossCheckData, phoneCheckData] = await Promise.all([
+    fetchSerperJson<{ organic?: SerperOrganic[] }>('search', serperApiKey, {
+      q: crossCheckQuery,
+      gl,
+      num: 6,
+    }).catch(() => ({ organic: [] as SerperOrganic[] })),
+    phoneSearchQuery
+      ? fetchSerperJson<{ organic?: SerperOrganic[] }>('search', serperApiKey, {
+          q: phoneSearchQuery,
+          gl,
+          num: 6,
+        }).catch(() => ({ organic: [] as SerperOrganic[] }))
+      : Promise.resolve({ organic: [] as SerperOrganic[] }),
+  ]);
 
-  const organicResults = crossCheckData.organic ?? [];
+  const seenLinks = new Set<string>();
+  const taggedResults: Array<{ org: SerperOrganic; fromPhoneSearch: boolean; idx: number }> = [];
+  (crossCheckData.organic ?? []).forEach((org, idx) => {
+    const link = (org.link || '').trim();
+    if (!link) return;
+    seenLinks.add(link.toLowerCase());
+    taggedResults.push({ org, fromPhoneSearch: false, idx });
+  });
+  (phoneCheckData.organic ?? []).forEach((org, idx) => {
+    const link = (org.link || '').trim();
+    if (!link) return;
+    if (seenLinks.has(link.toLowerCase())) {
+      const existing = taggedResults.find(
+        (item) => (item.org.link || '').trim().toLowerCase() === link.toLowerCase()
+      );
+      if (existing) existing.fromPhoneSearch = true;
+      return;
+    }
+    seenLinks.add(link.toLowerCase());
+    taggedResults.push({ org, fromPhoneSearch: true, idx });
+  });
+
   let hiddenCustomWebsite = '';
   let verifiedIgHandle: string | null = null;
   let verifiedFbHandle: string | null = null;
-  let verifiedSocialUrl = lead.websiteStatus === 'social' || lead.websiteStatus === 'linktree' ? lead.websiteUrl : '';
+  let verifiedSocialUrl =
+    lead.websiteStatus === 'social' || lead.websiteStatus === 'linktree' ? lead.websiteUrl : '';
   let phoneDisplay = lead.phoneDisplay;
   let combinedSearchText = `${lead.businessName} ${lead.snippet}`;
 
-  for (let rIdx = 0; rIdx < organicResults.length; rIdx += 1) {
-    const org = organicResults[rIdx];
+  for (const { org, fromPhoneSearch, idx: rIdx } of taggedResults) {
     const link = (org.link || '').trim();
     const title = org.title || '';
     const snippet = org.snippet || '';
@@ -1174,12 +1437,32 @@ async function inspectCandidateWithCrossCheck(
       lead.coreBrandKey.length >= 3 && handleClean.includes(lead.coreBrandKey)
     );
 
-    // Check A1: Did Serper return a live custom website belonging to this candidate?
-    if (isCustomWebsiteUrl(link) && doesOrganicResultBelongToCandidate(org, lead, options.city, rIdx)) {
-      const aliveCheck = await checkWebsiteAlive(link);
-      if (aliveCheck.alive) {
-        hiddenCustomWebsite = link;
-        break;
+    // Check A1: Did Serper (name or phone search) return a live custom website belonging to this candidate?
+    if (isCustomWebsiteUrl(link)) {
+      const matchesByName = doesOrganicResultBelongToCandidate(org, lead, options.city, rIdx);
+      const snippetLooksAutomotive =
+        isDetailingRelevantText(`${title} ${snippet}`) ||
+        /detail|valet|ceramic|wrap|tint|wash|auto|car/i.test(link);
+      if (matchesByName || ((fromPhoneSearch || phoneMatch) && snippetLooksAutomotive)) {
+        const aliveCheck = await checkWebsiteAlive(link);
+        if (aliveCheck.alive) {
+          const htmlDigits = aliveCheck.html ? aliveCheck.html.replace(/\D/g, '') : '';
+          const phoneMatchedOnPage = Boolean(
+            lead.phoneKey && htmlDigits && htmlDigits.includes(lead.phoneKey)
+          );
+          const pageLooksAutomotive = aliveCheck.html
+            ? isDetailingRelevantText(aliveCheck.html.slice(0, 25000)) ||
+              /wrap|tint|auto|vehicle|paint/i.test(aliveCheck.html.slice(0, 25000))
+            : snippetLooksAutomotive;
+          if (
+            matchesByName ||
+            (phoneMatchedOnPage && pageLooksAutomotive) ||
+            (fromPhoneSearch && phoneMatch && snippetLooksAutomotive)
+          ) {
+            hiddenCustomWebsite = aliveCheck.finalUrl || link;
+            break;
+          }
+        }
       }
     }
 
@@ -1196,7 +1479,7 @@ async function inspectCandidateWithCrossCheck(
       for (const domain of snippetDomains) {
         const siteCheck = await checkWebsiteAlive(`https://${domain}`);
         if (siteCheck.alive) {
-          hiddenCustomWebsite = `https://${domain}`;
+          hiddenCustomWebsite = siteCheck.finalUrl || `https://${domain}`;
           break;
         }
       }
@@ -1233,9 +1516,9 @@ async function inspectCandidateWithCrossCheck(
     return null;
   }
 
-  // Recompute final handle preference: Instagram handle > Stage 1 verified handle > Facebook handle > slug
-  let extractedHandle = verifiedIgHandle || lead.verifiedHandle || verifiedFbHandle;
-  let hasVerifiedSocial = Boolean(extractedHandle);
+  // Recompute final handle preference: Instagram handle > Stage 1 verified handle > Facebook handle > empty (never invent fake handles)
+  const extractedHandle = verifiedIgHandle || lead.verifiedHandle || verifiedFbHandle || '';
+  const hasVerifiedSocial = Boolean(extractedHandle);
 
   const signals: string[] = [];
   let score = 20;
@@ -1275,8 +1558,7 @@ async function inspectCandidateWithCrossCheck(
     score += 10;
     signals.push('Verified Social Profile');
   } else {
-    extractedHandle = cleanBusinessSlugHandle(lead.businessName);
-    signals.push('Verify IG Handle');
+    signals.push('Phone / Maps Only (No IG Found)');
   }
 
   const servicesObserved: string[] = [];
@@ -1322,8 +1604,9 @@ async function inspectCandidateWithCrossCheck(
     country: lead.country,
     servicesObserved,
     websiteStatus: effectiveWebsiteStatus,
-    instagramHandle: extractedHandle!,
+    instagramHandle: extractedHandle,
     hasPhone: Boolean(phoneDisplay),
+    reviewCount: lead.reviewCount,
   });
 
   return {
@@ -1333,7 +1616,7 @@ async function inspectCandidateWithCrossCheck(
     country: lead.country,
     serviceArea,
     phoneDisplay,
-    instagramHandle: extractedHandle!,
+    instagramHandle: extractedHandle,
     websiteUrl: finalWebsiteUrl,
     websiteStatus: effectiveWebsiteStatus,
     ratingScore: lead.ratingScore,
@@ -1402,14 +1685,15 @@ async function rankWithGeminiOrFallback(
     };
   });
 
+  const cityShort = (options.city.split(',')[0] || options.city).trim();
   const prompt = [
     `You are ranking verified NO-WEBSITE / SOCIAL-ONLY mobile car detailing or valeting prospects in ${options.city} (${options.country}) for a 60-second instant quote calculator preview.`,
     `Every candidate below has been verified to lack an active custom quote website (relying on Google Maps phone, Instagram, Facebook, Linktree, or an offline domain).`,
-    `Pick the top ${Math.min(options.limit, candidates.length)} candidates by their exact "index".`,
+    `Pick the top ${Math.min(options.limit, candidates.length)} candidates by their exact "index". Prefer candidates with a verified social profile (Instagram/Facebook/Linktree) or local Google reviews.`,
     `For each selected candidate:`,
     `1) Return "fitScore" (integer 1-100).`,
-    `2) Return "serviceArea" (3-4 real nearby suburbs/towns around ${options.city}, comma-separated).`,
-    `3) Return a truthful 1-line "personalizationNote" (max 210 chars) highlighting their enquiry workflow and lack of an instant quote site. ONLY reference the exact "socialPlatform" listed for that candidate (NEVER mention Instagram if socialPlatform is Facebook or Google Maps / Phone Only). NEVER claim they have a website. NEVER use em dashes (use hyphens or commas instead).`,
+    `2) Return "serviceArea": use "${cityShort} & nearby areas" (NEVER invent random suburbs that were not provided).`,
+    `3) Return a truthful 1-line "personalizationNote" (max 210 chars) grounded strictly in the JSON facts below. ONLY reference the exact "socialPlatform" listed. NEVER claim "great engagement", "strong following", or any unverified metric. ONLY mention reviews if reviewCount > 0. NEVER claim they have a website. NEVER use em dashes (use hyphens or commas instead).`,
     `Candidates JSON:`,
     JSON.stringify(candidateSummaries),
   ].join('\n');
@@ -1435,7 +1719,7 @@ async function rankWithGeminiOrFallback(
   };
 
   const ai = new GoogleGenAI({ apiKey: geminiApiKey });
-  const modelsToTry = ['gemini-4-hydrogen', 'gemini-3.5-flash-lite'];
+  const modelsToTry = ['gemini-3.5-flash-lite', 'gemini-4-hydrogen'];
   let lastError: unknown = null;
 
   for (const model of modelsToTry) {
@@ -1706,7 +1990,9 @@ async function persistCandidates(
   for (const item of candidates) {
     const id = `cand_${crypto.randomUUID().replace(/-/g, '').slice(0, 12)}`;
     const dedupeKey = buildCandidateDedupeKey(item.businessName, item.city);
-    const normalizedHandle = normalizeInstagramHandle(item.instagramHandle);
+    const normalizedHandle = item.instagramHandle.trim()
+      ? normalizeInstagramHandle(item.instagramHandle)
+      : '';
     const signalsJson = JSON.stringify(item.fitSignals);
     const hasInstantInt = item.hasInstantQuote ? 1 : 0;
 
@@ -1766,14 +2052,14 @@ function printSummaryTable(candidates: FinalCandidate[]): void {
     Rank: idx + 1,
     Business: c.businessName,
     Fit: `${c.fitScore}%`,
-    Handle: c.instagramHandle,
+    Handle: c.instagramHandle || 'Unverified (Phone Only)',
     Phone: c.phoneDisplay || 'DM Only',
     Signals: c.fitSignals.join(', '),
   }));
   console.table(rows);
   candidates.forEach((c, idx) => {
     console.log(
-      `#${idx + 1} ${c.businessName} (${c.fitScore}% Fit) [${c.instagramHandle}]`
+      `#${idx + 1} ${c.businessName} (${c.fitScore}% Fit) [${c.instagramHandle || 'Phone Only'}]`
     );
     console.log(`   Link: ${c.websiteUrl || 'No Website Listed (Maps/Phone Only)'}`);
     console.log(`   Area: ${c.serviceArea}`);
@@ -1797,7 +2083,7 @@ async function main(): Promise<void> {
     ''
   );
   const studioKey = process.env.ADMIN_STUDIO_KEY?.trim() || '';
-  if (!isLocalTargetUrl(configuredUrl) && !studioKey) {
+  if (!options.dryRun && !isLocalTargetUrl(configuredUrl) && !studioKey) {
     console.error(
       `Missing ADMIN_STUDIO_KEY in .env for remote target ${configuredUrl}. Paste your production ADMIN_STUDIO_KEY into .env so scout can upload candidates directly to live Studio.`
     );
@@ -1868,7 +2154,11 @@ async function main(): Promise<void> {
     geminiApiKey
   );
 
-  await persistCandidates(topCandidates, options.replaceCity);
+  if (options.dryRun) {
+    console.log('[Stage 4] --dry-run enabled: skipping Studio/D1 upload.');
+  } else {
+    await persistCandidates(topCandidates, options.replaceCity);
+  }
   printSummaryTable(topCandidates);
 }
 

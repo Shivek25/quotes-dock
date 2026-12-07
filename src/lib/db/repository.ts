@@ -982,7 +982,9 @@ export async function upsertLeadCandidatesBatch(
   for (const item of items) {
     const dedupeKey = buildCandidateDedupeKey(item.businessName, item.city);
     const id = `cand_${crypto.randomUUID().replace(/-/g, '').slice(0, 12)}`;
-    const normalizedHandle = normalizeInstagramHandle(item.instagramHandle);
+    const normalizedHandle = item.instagramHandle.trim()
+      ? normalizeInstagramHandle(item.instagramHandle)
+      : '';
 
     await db
       .insert(leadCandidates)

@@ -94,6 +94,11 @@
   - Added a 1-click **Copy Step 1 Opener (No Link)** button on IG/FB outreach drafts in `/studio` so initial cold DMs avoid Meta link filters.
   - Added UK GBP pricing visibility (`£39 + £12/mo` Founding, `£119 + £24/mo` Standard) alongside USD on `/`.
   - Hardened `scripts/scout.ts` with a fail-fast remote guard (`QUOTES_DOCK_URL=https://quotes-dock.pages.dev` requires `ADMIN_STUDIO_KEY` and never falls back silently to local SQLite).
+- **P4 / V15 (`SH_QD_V15`, Scout V3 strictly no-website / social-only accuracy overhaul)**:
+  - Fixed the Google Maps `/goto?url=` & `/url?q=` redirect bug in `scripts/scout.ts` (`resolveGoogleRedirectUrl()`): unwraps `302` `Location` headers before checking custom/social URLs and fails closed if an outbound GBP redirect cannot be resolved, eliminating false "No Website on Google" leads.
+  - Added Stage 2 phone-number reverse Serper lookup + fetched-HTML phone-digit matching (`htmlDigits.includes(lead.phoneKey)`) to catch hidden websites under different brand names or generic stop-word shop names, plus deeper Maps pagination (Pages 1-3 + broader detailing Pages 1-2) when top listings are disqualified.
+  - Hardened `DIRECTORY_DOMAINS` and `isDirectoryUrl()` (`fieldd.co/score/`, LLC/state registries like `sunbiz.org` / `bizapedia.com`, and local directories) to prevent false skips.
+  - Stopped generating fake truncated handles (`instagramHandle` stays `''` for phone-only candidates across Zod/D1/Studio), tightened Stage 3 Gemini prompt against unverified engagement/suburb hallucinations (`gemini-3.5-flash-lite` primary), and added `--dry-run` mode.
 
 ### Commercial Domain & Monetization Strategy (`$0-Until-Sale-#1` Rule)
 - **Zero Pre-Revenue Spend**: Do NOT buy any domain before winning Paying Client #1. Run initial scouting and 2-step permission outreach on `https://quotes-dock.pages.dev` with OpenGraph preview cards.

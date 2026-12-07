@@ -187,7 +187,7 @@ export const candidateItemSchema = z.object({
   country: z.enum(['US', 'UK']).default('US'),
   serviceArea: z.string().trim().min(2).max(180),
   phoneDisplay: z.string().trim().max(40).optional().default(''),
-  instagramHandle: z.string().trim().min(2).max(160),
+  instagramHandle: z.string().trim().max(160).optional().default(''),
   websiteUrl: z.string().trim().max(400).optional().default(''),
   ratingScore: z.string().trim().min(1).max(10).default('4.9'),
   reviewCount: z.coerce.number().int().min(0).max(50000).default(35),
