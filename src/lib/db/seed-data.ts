@@ -228,6 +228,78 @@ export function normalizeInstagramHandle(raw: string): string {
   return firstSegment.startsWith('@') ? firstSegment : `@${firstSegment}`;
 }
 
+export function formatFriendlyShopName(raw: string): string {
+  let cleaned = raw
+    .trim()
+    .replace(/,?\s+\b(llc|l\.l\.c\.|ltd\.?|limited|inc\.?|co\.?)\s*$/i, '')
+    .replace(/\s+/g, ' ')
+    .trim();
+  if (!cleaned) return 'there';
+
+  // Convert ALL-CAPS Google Maps business names (e.g. "SS DETAILING") to natural Title Case
+  const letters = cleaned.replace(/[^a-zA-Z]/g, '');
+  if (letters.length >= 4 && letters === letters.toUpperCase()) {
+    const keepUpper = new Set(['SS', 'UK', 'US', 'PPF', 'VIP', 'RV', 'SUV', 'GT', 'BMW', 'VW', 'DJ', 'JT', 'JJ', 'AJ', 'RJ', 'TJ', 'KC', 'LA', 'NY', 'NC', 'TX', 'FL']);
+    cleaned = cleaned
+      .split(' ')
+      .map((word) => {
+        const bare = word.replace(/[^a-zA-Z]/g, '').toUpperCase();
+        if (keepUpper.has(bare) || (bare.length <= 2 && /^[A-Z]+$/.test(word))) {
+          return word.toUpperCase();
+        }
+        return word.toLowerCase().replace(/(^|[-'/])([a-z])/g, (_, sep, ch) => `${sep}${ch.toUpperCase()}`);
+      })
+      .join(' ');
+  }
+
+  return cleaned;
+}
+
+export function formatShortCity(city: string): string {
+  const short = (city.split(',')[0] ?? city).trim();
+  return short || city.trim();
+}
+
+export function cleanPersonalizationHook(rawNote: string): string {
+  let note = rawNote
+    .replace(/[\u2013\u2014]/g, '-')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .replace(/[.!]+$/g, '')
+    .trim();
+
+  // Lowercase natural opening verbs so they flow smoothly after "Hey ShopName, "
+  if (/^(Saw|Noticed|Loved|Spotted|Just saw|Checked out)\b/.test(note)) {
+    note = note.charAt(0).toLowerCase() + note.slice(1);
+  }
+
+  return note;
+}
+
+export function buildStep1PermissionOpener(params: {
+  businessName: string;
+  city: string;
+  country?: CountryCode;
+  personalizationNote: string;
+}): string {
+  const friendlyName = formatFriendlyShopName(params.businessName);
+  const shortCity = formatShortCity(params.city);
+  const isUk = params.country === 'UK';
+  const hook = cleanPersonalizationHook(params.personalizationNote);
+  const workNoun = isUk ? 'valeting jobs' : 'detailing jobs';
+  const vehicleNoun = isUk ? 'car size' : 'vehicle size';
+  const postalNoun = isUk ? 'postcode' : 'zip code';
+  const openerLead = hook
+    ? `Hey ${friendlyName}, ${hook}.`
+    : `Hey ${friendlyName}, saw your mobile ${workNoun} around ${shortCity}.`;
+
+  return (
+    `${openerLead} ` +
+    `I put together a quick 60-second quote page preview for your ${shortCity} ${workNoun} so customers can pick their ${vehicleNoun}, see a rough price range, and send their ${postalNoun} without all the back-and-forth DMs. ` +
+    `Mind if I send the preview link over?`
+  );
+}
+
 export function buildOutreachDrafts(params: {
   prospectId: string;
   slug: string;
@@ -246,46 +318,56 @@ export function buildOutreachDrafts(params: {
 }> {
   const previewPath = `/p/${params.slug}`;
   const cleanHandle = normalizeInstagramHandle(params.instagramHandle);
+  const friendlyName = formatFriendlyShopName(params.businessName);
+  const shortCity = formatShortCity(params.city);
+  const hook = cleanPersonalizationHook(params.personalizationNote);
   const isUk = params.country === 'UK';
-  const setupLabel = isUk ? '£39 one-time founding setup' : '$50 one-time founding setup';
-  const fullOfferLabel = isUk ? '£39 one-time (+ £12/mo)' : '$50 one-time (+ $15/mo)';
+  const workNoun = isUk ? 'valeting jobs' : 'detailing jobs';
+  const vehicleNoun = isUk ? 'car size' : 'vehicle size';
+  const postalNoun = isUk ? 'postcode' : 'zip code';
+  const fullOfferLabel = isUk ? '£39 one-time setup (+ £12/mo)' : '$50 one-time setup (+ $15/mo)';
+  const openerLead = hook
+    ? `Hey ${friendlyName}, ${hook}.`
+    : `Hey ${friendlyName}, saw your mobile ${workNoun} around ${shortCity}.`;
 
   return [
     {
       id: `${params.prospectId}-ig`,
       channel: 'instagram_dm',
       recipientHandle: cleanHandle,
-      personalizationNote: params.personalizationNote,
+      personalizationNote: hook || params.personalizationNote,
       approvalStatus: 'draft',
       messageBody:
-        `Hey ${params.businessName} team - ${params.personalizationNote}. ` +
-        `I put together a quick mobile quote page preview for your ${params.city} jobs so customers can pick their vehicle size, see an estimate range, and send you a job request in 60 seconds: ${previewPath}\n\n` +
-        `Try submitting a test quote on it to see the instant notification summary. Zero obligation - if you like it, I can swap in up to 6 of your real job photos and make it live this week for a ${setupLabel}.`,
+        `${openerLead}\n\n` +
+        `I put together a quick private preview of a 60-second quote page for your ${shortCity} ${workNoun} so customers can pick their ${vehicleNoun}, see a rough price, and send their ${postalNoun} straight to you:\n` +
+        `${previewPath}\n\n` +
+        `Feel free to run a quick test quote on it to see how leads come through. If you like it, I can drop in 2 to 6 of your real job photos and your exact prices to make it live this week for ${fullOfferLabel}. No pressure at all!`,
     },
     {
       id: `${params.prospectId}-fb`,
       channel: 'facebook_msg',
-      recipientHandle: `${params.businessName} (${params.city})`,
-      personalizationNote: params.personalizationNote,
+      recipientHandle: `${friendlyName} (${shortCity})`,
+      personalizationNote: hook || params.personalizationNote,
       approvalStatus: 'draft',
       messageBody:
-        `Hi there! ${params.personalizationNote}. ` +
-        `Instead of sending a cold pitch, I built a live mobile-first "60-Second Quote" page preview specifically for ${params.businessName}: ${previewPath}\n\n` +
-        `Customers tap Sedan/SUV/Truck + package and send their postal code straight to you. Feel free to run a test quote on the preview link - happy to drop in your actual job photos if you want to launch it.`,
+        `${openerLead}\n\n` +
+        `I put together a quick 60-second quote page preview for your ${shortCity} ${workNoun} so customers can tap their ${vehicleNoun}, see a rough estimate, and send their ${postalNoun} straight through:\n` +
+        `${previewPath}\n\n` +
+        `Try running a quick test quote on it to see how the lead alert looks - happy to swap in 2 to 6 of your real job photos and exact prices if you want to put it live (${fullOfferLabel}).`,
     },
     {
       id: `${params.prospectId}-email`,
       channel: 'email',
-      recipientHandle: `${params.businessName} Owner`,
-      personalizationNote: params.personalizationNote,
+      recipientHandle: `${friendlyName} Owner`,
+      personalizationNote: hook || params.personalizationNote,
       approvalStatus: 'draft',
       messageBody:
-        `Subject: Built a 60-second driveway quote preview for ${params.businessName}\n\n` +
-        `Hi ${params.businessName} team,\n\n` +
-        `${params.personalizationNote}, so I put together a working mobile quote-page preview for you in ${params.city}:\n` +
+        `Subject: Quick 60-second quote page preview for ${friendlyName}\n\n` +
+        `Hi ${friendlyName},\n\n` +
+        `${hook ? hook.charAt(0).toUpperCase() + hook.slice(1) : `Saw your mobile ${workNoun} around ${shortCity}`}, so I put together a working mobile quote-page preview for your ${shortCity} customers:\n` +
         `${previewPath}\n\n` +
-        `When a customer picks their vehicle size and package, it shows an estimated price range and sends the lead directly to you. You can test the form right on that link to preview how leads arrive.\n\n` +
-        `If it looks useful, our founding-client launch setup is ${fullOfferLabel} including up to 6 of your real job photos and custom edits in 24 hours. Want me to swap your photos in?\n\n` +
+        `When a customer picks their ${vehicleNoun} and package, it shows a rough price range and sends their ${postalNoun} and job details straight to you. Feel free to submit a quick test quote on the link to see how leads arrive.\n\n` +
+        `If it looks useful, founding setup is ${fullOfferLabel} including 2 to 6 of your real job photos and custom edits within 24 hours. Want me to drop your photos in?\n\n` +
         `Best,\nQuotesDock`,
     },
   ];

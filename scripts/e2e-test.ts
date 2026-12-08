@@ -860,6 +860,33 @@ async function runOpenSuites(baseUrl: string): Promise<void> {
 
       const studioHtml = await (await fetch(`${baseUrl}/studio`)).text();
       assert.ok(studioHtml.includes('copy-opener-btn'), 'Studio renders Step 1 no-link opener button');
+
+      // Verify ALL-CAPS UK prospect produces natural second-person UK drafts with no double dots or awkward city suffix
+      const ukCapRes = await fetch(`${baseUrl}/api/prospects`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Origin: baseUrl },
+        body: JSON.stringify({
+          businessName: 'SS DETAILING',
+          slug: `${testRunTag.replace(/_/g, '-')}-ss-leeds`,
+          city: 'Leeds, UK',
+          country: 'UK',
+          serviceArea: 'Leeds & nearby areas',
+          instagramHandle: '@ssdetailing37',
+          ratingScore: '5.0',
+          reviewCount: 56,
+          personalizationNote: "Saw you've built up 56 great reviews around Leeds while handling valeting enquiries through IG.",
+        }),
+      });
+      assert.equal(ukCapRes.status, 200);
+      const ukCapJson = await ukCapRes.json();
+      createdProspectIds.push(ukCapJson.prospect.id);
+      const igDraft = ukCapJson.drafts.find((d: { channel: string }) => d.channel === 'instagram_dm')?.messageBody || '';
+      const fbDraft = ukCapJson.drafts.find((d: { channel: string }) => d.channel === 'facebook_msg')?.messageBody || '';
+      assert.ok(igDraft.startsWith("Hey SS Detailing, saw you've built up 56"), `Unexpected IG opener: ${igDraft.slice(0, 80)}`);
+      assert.ok(!igDraft.includes('..'), 'IG draft must never contain double periods');
+      assert.ok(!igDraft.includes('Leeds, UK jobs'), 'IG draft should use short city name');
+      assert.ok(igDraft.includes('postcode') && igDraft.includes('£39'), 'UK IG draft must use UK postcode and GBP');
+      assert.ok(!fbDraft.includes('Sedan/SUV/Truck') && !fbDraft.includes('postal code'), 'UK FB draft must use UK terms');
     });
 
     await test('Outreach draft PATCH lifecycle and mismatched prospectId 404', async () => {

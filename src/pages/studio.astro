@@ -5,7 +5,10 @@ import {
   listLeadCandidates,
   listProspectsWithStats,
 } from '../lib/db/repository';
-import { isSandboxDemoSlug } from '../lib/db/seed-data';
+import {
+  buildStep1PermissionOpener,
+  isSandboxDemoSlug,
+} from '../lib/db/seed-data';
 import {
   deriveStudioSessionToken,
   getConfiguredStudioKey,
@@ -1329,7 +1332,12 @@ const gmailAppsScriptSnippet = `function doPost(e) {
                               {(draft.channel === 'instagram_dm' || draft.channel === 'facebook_msg') && (
                                 <button
                                   type="button"
-                                  data-opener-text={`Hey ${prospect.businessName} - ${draft.personalizationNote}. I built a quick 60-second driveway quote preview tailored for your ${prospect.city} jobs so customers can tap vehicle size and send their ${prospect.postalLabel.toLowerCase()} without endless DM tag. Mind if I drop the private test link here?`}
+                                  data-opener-text={buildStep1PermissionOpener({
+                                    businessName: prospect.businessName,
+                                    city: prospect.city,
+                                    country: prospect.country,
+                                    personalizationNote: draft.personalizationNote,
+                                  })}
                                   class="copy-opener-btn rounded-lg border border-cyan-400/40 bg-cyan-400/10 px-3 py-1.5 text-xs font-bold text-[#7DD3FC] transition-colors hover:bg-cyan-400/20"
                                 >
                                   Copy Step 1 Opener (No Link)

@@ -1246,38 +1246,77 @@ async function discoverCandidates(
 }
 
 function buildDeterministicNote(params: {
-  businessName: string;
   city: string;
   country: CountryCode;
   servicesObserved: string[];
   websiteStatus: WebsiteStatus;
-  instagramHandle: string;
+  websiteUrl: string;
   hasPhone: boolean;
   reviewCount: number;
 }): string {
   const cityShort = params.city.split(',')[0]?.trim() || params.city;
+  const isUk = params.country === 'UK';
+  const enquiryWord = isUk ? 'enquiries' : 'inquiries';
   const serviceText =
     params.servicesObserved.length > 0
       ? params.servicesObserved.slice(0, 2).join(' and ')
-      : params.country === 'UK'
+      : isUk
         ? 'mobile valeting'
         : 'mobile detailing';
-  const handleSuffix = params.instagramHandle ? ` (${params.instagramHandle})` : '';
+  const lowerUrl = params.websiteUrl.toLowerCase();
+  const socialName = lowerUrl.includes('instagram.com') || lowerUrl.includes('instagr.am')
+    ? 'IG'
+    : lowerUrl.includes('facebook.com') || lowerUrl.includes('fb.com')
+      ? 'Facebook'
+      : 'social DMs';
 
   let note: string;
   if (params.websiteStatus === 'broken') {
-    note = `Saw ${params.businessName} serving ${cityShort} for ${serviceText} with an offline website domain, so we built a working 60-second quote page`;
+    note = `saw your ${cityShort} ${serviceText} website looks offline right now`;
   } else if (params.websiteStatus === 'linktree') {
-    note = `Saw ${params.businessName}${handleSuffix} offering ${serviceText} in ${cityShort} with a Linktree bio only and no vehicle quote calculator`;
+    note = `saw you're taking ${serviceText} ${enquiryWord} around ${cityShort} through a Linktree bio with no quick price estimator`;
   } else if (params.websiteStatus === 'social') {
-    note = `Saw ${params.businessName}${handleSuffix} taking ${serviceText} enquiries via social DMs in ${cityShort} with no instant quote website`;
+    if (params.reviewCount > 0) {
+      note = `saw you've built up ${params.reviewCount} great reviews around ${cityShort} while handling ${serviceText} ${enquiryWord} through ${socialName}`;
+    } else {
+      note = `saw your ${serviceText} work around ${cityShort} on ${socialName} and noticed you're handling quotes through DMs`;
+    }
   } else if (params.reviewCount > 0) {
-    note = `Noticed ${params.businessName} has ${params.reviewCount} local reviews for ${serviceText} in ${cityShort} with ${params.hasPhone ? 'phone-only' : 'manual'} enquiries and no website`;
+    note = `saw you've built up ${params.reviewCount} great reviews around ${cityShort} for ${serviceText} while taking ${params.hasPhone ? 'phone' : 'manual'} ${enquiryWord} with no website`;
   } else {
-    note = `Saw ${params.businessName} offering ${serviceText} in ${cityShort} with ${params.hasPhone ? 'phone-only' : 'manual'} enquiries and no instant quote website`;
+    note = `saw your ${serviceText} listing around ${cityShort} taking ${params.hasPhone ? 'phone' : 'manual'} ${enquiryWord} with no instant quote site yet`;
   }
 
-  return stripEmDashes(note).slice(0, 220);
+  return stripEmDashes(note).replace(/[.!]+$/g, '').slice(0, 200);
+}
+
+function sanitizeSecondPersonHook(
+  rawNote: string,
+  businessName: string,
+  fallbackNote: string
+): string {
+  const cleaned = stripEmDashes(rawNote).replace(/[.!]+$/g, '').trim();
+  if (cleaned.length < 15 || cleaned.length > 210) {
+    return fallbackNote;
+  }
+
+  // Reject third-person report phrasing or repeating the shop's name
+  const hasThirdPerson = /\b(their|they|them|manages|maintains|operates|offers|provides|relies|backing|can use|can add|would streamline)\b/i.test(
+    cleaned
+  );
+  const addressesDirectly = /\b(you|your|you've|you're)\b/i.test(cleaned);
+  const normalizedBiz = businessName.toLowerCase().replace(/[^a-z0-9\s]/g, '').trim();
+  const repeatsBusinessName =
+    normalizedBiz.length >= 4 && cleaned.toLowerCase().includes(normalizedBiz);
+
+  if (hasThirdPerson || !addressesDirectly || repeatsBusinessName) {
+    return fallbackNote;
+  }
+
+  if (/^(Saw|Noticed|Loved|Spotted|Just saw)\b/.test(cleaned)) {
+    return cleaned.charAt(0).toLowerCase() + cleaned.slice(1);
+  }
+  return cleaned;
 }
 
 function doesOrganicResultBelongToCandidate(
@@ -1599,12 +1638,11 @@ async function inspectCandidateWithCrossCheck(
 
   const serviceArea = `${cityShort} & nearby areas`;
   const personalizationNote = buildDeterministicNote({
-    businessName: lead.businessName,
     city: lead.city,
     country: lead.country,
     servicesObserved,
     websiteStatus: effectiveWebsiteStatus,
-    instagramHandle: extractedHandle,
+    websiteUrl: finalWebsiteUrl,
     hasPhone: Boolean(phoneDisplay),
     reviewCount: lead.reviewCount,
   });
@@ -1693,7 +1731,9 @@ async function rankWithGeminiOrFallback(
     `For each selected candidate:`,
     `1) Return "fitScore" (integer 1-100).`,
     `2) Return "serviceArea": use "${cityShort} & nearby areas" (NEVER invent random suburbs that were not provided).`,
-    `3) Return a truthful 1-line "personalizationNote" (max 210 chars) grounded strictly in the JSON facts below. ONLY reference the exact "socialPlatform" listed. NEVER claim "great engagement", "strong following", or any unverified metric. ONLY mention reviews if reviewCount > 0. NEVER claim they have a website. NEVER use em dashes (use hyphens or commas instead).`,
+    `3) Return a short, natural, SECOND-PERSON "personalizationNote" (max 150 chars) written as a casual human opening clause that fits directly after "Hey <Name>, ".`,
+    `   STRICT VOICE RULES: ALWAYS address the owner directly as "you" or "your" (NEVER third-person like "SS Detailing manages..." or "their services"). NEVER repeat the businessName inside personalizationNote. Start with a lowercase verb like "saw you've..." or "noticed you're...". Do NOT end with a period. Use UK spelling ("enquiries", "valeting") when country is UK and US spelling ("inquiries", "detailing") when country is US. ONLY mention reviews if reviewCount > 0. ONLY reference the exact "socialPlatform" listed. NEVER claim "great engagement" or unverified metrics. NEVER use em dashes.`,
+    `   Good examples: "saw you've built up 56 great reviews around Leeds while handling valeting enquiries through IG" OR "noticed you're taking mobile detailing inquiries around Tampa on Instagram with no quick quote site"`,
     `Candidates JSON:`,
     JSON.stringify(candidateSummaries),
   ].join('\n');
@@ -1757,9 +1797,10 @@ async function rankWithGeminiOrFallback(
           if (!base) continue;
           usedIndexes.add(item.index);
 
-          const cleanNote = stripEmDashes(item.personalizationNote || base.personalizationNote).slice(
-            0,
-            260
+          const cleanNote = sanitizeSecondPersonHook(
+            item.personalizationNote || '',
+            base.businessName,
+            base.personalizationNote
           );
           const cleanArea = stripEmDashes(item.serviceArea || base.serviceArea).slice(0, 160);
           const cleanScore = Math.max(

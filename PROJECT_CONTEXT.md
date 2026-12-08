@@ -99,6 +99,9 @@
   - Added Stage 2 phone-number reverse Serper lookup + fetched-HTML phone-digit matching (`htmlDigits.includes(lead.phoneKey)`) to catch hidden websites under different brand names or generic stop-word shop names, plus deeper Maps pagination (Pages 1-3 + broader detailing Pages 1-2) when top listings are disqualified.
   - Hardened `DIRECTORY_DOMAINS` and `isDirectoryUrl()` (`fieldd.co/score/`, LLC/state registries like `sunbiz.org` / `bizapedia.com`, and local directories) to prevent false skips.
   - Stopped generating fake truncated handles (`instagramHandle` stays `''` for phone-only candidates across Zod/D1/Studio), tightened Stage 3 Gemini prompt against unverified engagement/suburb hallucinations (`gemini-3.5-flash-lite` primary), and added `--dry-run` mode.
+- **P4 / V16 (`SH_QD_V16`, natural second-person outreach copy overhaul)**:
+  - Upgraded `src/lib/db/seed-data.ts` (`formatFriendlyShopName`, `formatShortCity`, `cleanPersonalizationHook`, `buildStep1PermissionOpener`, `buildOutreachDrafts`) and `src/pages/studio.astro` to eliminate ALL-CAPS business shouting (`SS DETAILING` -> `SS Detailing`), legal suffixes (`LLC`/`Ltd`), double periods (`..`), awkward `"Leeds, UK jobs"`, and US wording (`Sedan/Truck`, `postal code`) on UK drafts.
+  - Upgraded `scripts/scout.ts` (`buildDeterministicNote`, Stage 3 Gemini prompt, and `sanitizeSecondPersonHook`) to strictly enforce natural second-person (`you / your`) hooks and automatically reject/replace third-person LLM slips (`their`, `manages`, `operates`, or repeating the shop name).
 
 ### Commercial Domain & Monetization Strategy (`$0-Until-Sale-#1` Rule)
 - **Zero Pre-Revenue Spend**: Do NOT buy any domain before winning Paying Client #1. Run initial scouting and 2-step permission outreach on `https://quotes-dock.pages.dev` with OpenGraph preview cards.
