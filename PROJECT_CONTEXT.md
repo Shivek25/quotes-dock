@@ -102,6 +102,8 @@
 - **P4 / V16 (`SH_QD_V16`, natural second-person outreach copy overhaul)**:
   - Upgraded `src/lib/db/seed-data.ts` (`formatFriendlyShopName`, `formatShortCity`, `cleanPersonalizationHook`, `buildStep1PermissionOpener`, `buildOutreachDrafts`) and `src/pages/studio.astro` to eliminate ALL-CAPS business shouting (`SS DETAILING` -> `SS Detailing`), legal suffixes (`LLC`/`Ltd`), double periods (`..`), awkward `"Leeds, UK jobs"`, and US wording (`Sedan/Truck`, `postal code`) on UK drafts.
   - Upgraded `scripts/scout.ts` (`buildDeterministicNote`, Stage 3 Gemini prompt, and `sanitizeSecondPersonHook`) to strictly enforce natural second-person (`you / your`) hooks and automatically reject/replace third-person LLM slips (`their`, `manages`, `operates`, or repeating the shop name).
+- **P4 / V17 (`SH_QD_V17`, Lead Scout Stage 3 upgraded to Gemini 4 Hydrogen)**:
+  - Switched `scripts/scout.ts` Stage 3 primary model from `gemini-3.5-flash-lite` to `gemini-4-hydrogen` with `generation_config: { thinking_level: 'low' }` and a 25s request timeout, falling back automatically to `gemini-helium`, then `gemini-3.5-flash-lite`, then deterministic Stage 2 scoring (plus optional `GEMINI_SCOUT_MODEL` env override and clearer per-model fallback logs).
 
 ### Commercial Domain & Monetization Strategy (`$0-Until-Sale-#1` Rule)
 - **Zero Pre-Revenue Spend**: Do NOT buy any domain before winning Paying Client #1. Run initial scouting and 2-step permission outreach on `https://quotes-dock.pages.dev` with OpenGraph preview cards.

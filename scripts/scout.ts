@@ -1758,8 +1758,18 @@ async function rankWithGeminiOrFallback(
     required: ['selected'],
   };
 
-  const ai = new GoogleGenAI({ apiKey: geminiApiKey });
-  const modelsToTry = ['gemini-3.5-flash-lite', 'gemini-4-hydrogen'];
+  const ai = new GoogleGenAI({
+    apiKey: geminiApiKey,
+    httpOptions: { timeout: 25_000 },
+  });
+  const preferredModel = process.env.GEMINI_SCOUT_MODEL?.trim();
+  const modelsToTry = Array.from(
+    new Set(
+      [preferredModel, 'gemini-4-hydrogen', 'gemini-helium', 'gemini-3.5-flash-lite'].filter(
+        (m): m is string => Boolean(m)
+      )
+    )
+  );
   let lastError: unknown = null;
 
   for (const model of modelsToTry) {
@@ -1769,6 +1779,9 @@ async function rankWithGeminiOrFallback(
         model,
         input: prompt,
         store: false,
+        generation_config: {
+          thinking_level: 'low',
+        },
         response_format: {
           type: 'text',
           mime_type: 'application/json',
@@ -1827,11 +1840,14 @@ async function rankWithGeminiOrFallback(
         }
 
         if (ranked.length > 0) {
+          console.log(`[Stage 3] Ranked ${ranked.length} candidates with ${model}.`);
           return ranked.slice(0, options.limit);
         }
       }
     } catch (err) {
       lastError = err;
+      const errSnippet = (err instanceof Error ? err.message : String(err)).slice(0, 140);
+      console.warn(`[Stage 3] ${model} failed (${errSnippet}). Trying next fallback...`);
     }
   }
 
@@ -1839,13 +1855,9 @@ async function rankWithGeminiOrFallback(
   console.warn(
     `[Stage 3 Warning] Gemini call fell back to deterministic Stage 2 scoring (${errMsg.slice(0, 180)}).`
   );
-  if (geminiApiKey.startsWith('AQ.')) {
+  if (/401|403|api[_ ]?key|unauthenticated|permission/i.test(errMsg)) {
     console.warn(
-      'Tip: Your GEMINI_API_KEY starts with "AQ.", which looks like a short-lived Google Cloud token rather than a standard AIzaSy... Google AI Studio API key from https://aistudio.google.com/apikey.'
-    );
-  } else {
-    console.warn(
-      'Tip: To use AI ranking, set a standard AIzaSy... Google AI Studio API key in .env from https://aistudio.google.com/apikey.'
+      'Tip: Check GEMINI_API_KEY in .env (get or refresh a Google AI Studio key at https://aistudio.google.com/apikey).'
     );
   }
 
